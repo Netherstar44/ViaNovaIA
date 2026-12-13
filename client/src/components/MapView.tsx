@@ -85,7 +85,7 @@ export default function MapView({
         const { latitude, longitude } = position.coords;
         if (isValidLatLng(latitude, longitude)) {
           setUserLoc([latitude, longitude]);
-          setViewState((current) => ({ ...current, latitude, longitude }));
+          if (!selectedId) setViewState((current) => ({ ...current, latitude, longitude }));
         }
         setLocating(false);
       },
@@ -98,7 +98,7 @@ export default function MapView({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [selectedId]);
 
   useEffect(() => {
     if (!selectedId) return;

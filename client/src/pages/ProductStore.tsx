@@ -1,8 +1,10 @@
 import { apiBase } from "@/lib/queryClient";
 import { lazy, Suspense, useState, useEffect } from "react";
+import { CatalogImage } from "@/components/CatalogImage";
+import { matchesSearch, normalizeSearch } from "@/lib/discovery";
 import Navbar from "@/components/Navbar";
-import { motion, AnimatePresence } from "framer-motion";
-import { AlertCircle, Loader2, Search, ShoppingCart, Filter } from "lucide-react";
+import { AnimatePresence } from "framer-motion";
+import { AlertCircle, Loader2, Search, Filter } from "lucide-react";
 import type { Product } from "@/components/marketplace/ProductModal";
 import { formatProductPrice } from "@/lib/product-price";
 
@@ -89,74 +91,38 @@ export default function ProductStore() {
     { id: "translator", label: "Traducción" },
   ];
 
-  const normalizedSearch = search.trim().toLowerCase();
-  const visibleProducts = normalizedSearch
-    ? products.filter((product) =>
-        [product.name, product.description, product.provider_name, product.role_category]
-          .filter(Boolean)
-          .some((value) => String(value).toLowerCase().includes(normalizedSearch)),
-      )
-    : products;
+  const normalizedSearch = normalizeSearch(search);
+  const categoryLabel = (role: string) => categories.find(c => c.id === role)?.label ?? "Otros";
+  const visibleProducts = products.filter(product =>
+    matchesSearch(normalizedSearch, product.name, product.description, product.provider_name, categoryLabel(product.role_category))
+  );
 
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
 
-      <main>
-      {/* Hero Section */}
-      <div className="relative pt-20 pb-16 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-b from-primary/10 via-background to-background pointer-events-none" />
-        <div className="container relative z-10 text-center px-4">
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="max-w-2xl mx-auto">
-            <span className="inline-block px-3 py-1 rounded-full bg-secondary/50 text-muted-foreground text-xs font-semibold tracking-wide uppercase mb-4 border border-border/50">
-              VIANova Marketplace
-            </span>
-            <h1 className="text-4xl md:text-6xl font-extrabold text-foreground tracking-tight mb-6 leading-tight">
-              Descubre experiencias <br/>
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-amber-500">inolvidables</span>
-            </h1>
-            <p className="text-lg text-muted-foreground">
-              Reserva hoteles, mesas y aventuras directamente con proveedores locales. Visualiza en 3D y 360° antes de comprar.
-            </p>
-          </motion.div>
-
-          {/* Filters */}
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} 
-            className="flex flex-wrap justify-center gap-2 mt-10"
-          >
-            {categories.map(cat => (
-              <button
-                key={cat.id || "all"}
-                onClick={() => selectCategory(cat.id)}
-                className={`px-5 py-2.5 rounded-full text-sm font-medium transition-all ${
-                  category === cat.id 
-                    ? "bg-primary text-black shadow-lg shadow-primary/20 scale-105" 
-                    : "bg-secondary/40 text-muted-foreground hover:bg-secondary border border-border/40"
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </motion.div>
-
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}
-            className="relative mx-auto mt-5 max-w-md"
-          >
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar hoteles, experiencias, transporte..."
-              className="h-11 w-full rounded-full border border-border/50 bg-secondary/30 pl-11 pr-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary/50"
-            />
-          </motion.div>
+      <main className="mx-auto max-w-7xl px-4 pb-24 pt-8 sm:px-6 lg:px-8 lg:pt-14">
+        <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Explorar experiencias</h1>
+            <p className="mt-2 text-muted-foreground">Compara precios y disponibilidad de proveedores locales.</p>
+          </div>
+          <label className="relative block md:w-80">
+            <Search className="absolute left-4 top-4 size-4 text-muted-foreground" />
+            <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+              aria-label="Buscar productos o proveedores" placeholder="Producto o proveedor"
+              className="h-12 w-full rounded-full border bg-card pl-11 pr-4 text-base placeholder:text-muted-foreground" />
+          </label>
         </div>
-      </div>
-
-      {/* Product Grid */}
-      <div className="container px-4 pb-24">
+        <div className="category-strip" role="group" aria-label="Categoría de producto">
+          {categories.map(cat => (
+            <button key={cat.id || "all"} aria-pressed={category === cat.id} onClick={() => selectCategory(cat.id)}>
+              {cat.label}
+            </button>
+          ))}
+        </div>
         <h2 className="sr-only">Productos disponibles</h2>
+        <div>
         {loading && products.length === 0 ? (
           <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
         ) : error && products.length === 0 ? (
@@ -177,63 +143,27 @@ export default function ProductStore() {
             <Filter className="h-12 w-12 text-muted-foreground/30 mx-auto mb-4" />
             <h3 className="text-xl font-bold text-foreground mb-2">No se encontraron productos</h3>
             <p className="text-muted-foreground">Intenta cambiar los filtros o el término de búsqueda.</p>
+            {(category || search) && <button className="mt-4 font-semibold text-primary-ink" onClick={() => { setSearch(""); selectCategory(null); }}>Limpiar filtros</button>}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 gap-y-10">
-            {visibleProducts.map((product, i) => (
-              <motion.div 
-                initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 5) * 0.05 }}
-                key={product.id}
-                onClick={() => setSelectedProduct(product)}
-                onPointerEnter={prefetchProductModal}
-                onTouchStart={prefetchProductModal}
-                className="group flex flex-col h-full cursor-pointer"
-              >
-                <div className="relative aspect-[1/1] w-full overflow-hidden rounded-[12px] mb-3">
-                  {product.cover_image ? (
-                    <img 
-                      src={product.cover_image} 
-                      alt={product.name} 
-                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" 
-                    />
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center bg-secondary/30 text-muted-foreground/30">
-                      <ShoppingCart className="h-10 w-10 mb-2" />
-                    </div>
-                  )}
-                  
-                  {product.stock === 0 && <div className="absolute inset-0 bg-black/50" />}
-                  {/* Badge */}
-                  <div className="liquid-glass-chip absolute top-3 right-3 px-3 py-1 rounded-full text-xs font-semibold text-[#1f1f1f]">
-                    {product.role_category}
-                  </div>
-                  <div className={`liquid-glass-chip absolute top-3 left-3 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${
-                    product.stock === 0
-                      ? "bg-red-700/90 text-white"
-                      : product.stock === -1
-                        ? "bg-black/75 text-white"
-                        : "bg-black/75 text-primary"
-                  }`}>
-                    {product.stock === 0 ? "Agotado" : product.stock === -1 ? "Disponible" : `${product.stock} cupos`}
-                  </div>
+          <div className="discovery-grid">
+            {visibleProducts.map(product => (
+              <article key={product.id} className="group relative min-w-0">
+                <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-muted">
+                  <CatalogImage src={product.cover_image} alt="" className="size-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                  <span className="absolute left-3 top-3 rounded-lg bg-card px-3 py-1.5 text-xs font-semibold">
+                    {product.stock === 0 ? "Agotado" : product.stock === -1 ? "Disponible" : product.stock + (product.stock === 1 ? " cupo" : " cupos")}
+                  </span>
                 </div>
-
-                <div className="flex flex-col px-1">
-                  <div className="flex justify-between items-start">
-                    <h3 className="font-bold text-[15px] text-foreground leading-tight truncate pr-2">
-                      {product.name}
-                    </h3>
-                  </div>
-                  <p className="text-[15px] text-muted-foreground mt-1 truncate">
-                    {product.provider_name}
-                  </p>
-                  <div className="mt-1">
-                    <span className="text-foreground font-bold text-[15px]">
-                      {formatProductPrice(product.price, product.currency)}
-                    </span>
-                  </div>
-                </div>
-              </motion.div>
+                <p className="mt-3 truncate text-sm text-muted-foreground">{categoryLabel(product.role_category)} · {product.provider_name || "Proveedor sin nombre"}</p>
+                <h3 className="my-1">
+                  <button className="line-clamp-2 break-words text-left text-lg font-semibold tracking-tight after:absolute after:inset-0 hover:text-primary-ink"
+                    onFocus={prefetchProductModal} onClick={() => setSelectedProduct(product)}>
+                    {product.name}
+                  </button>
+                </h3>
+                <p className="font-semibold tabular-nums">{formatProductPrice(product.price, product.currency)}</p>
+              </article>
             ))}
           </div>
         )}

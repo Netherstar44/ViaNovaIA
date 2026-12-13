@@ -7,14 +7,14 @@ const resources = {
     translation: {
       navbar: {
         explore: "Explorar", messages: "Mensajes", social: "Social", admin: "Admin", business: "Mi Negocio", taxi: "Modo Taxi", theme: "Tema", profile: "Perfil", logout: "Cerrar Sesión",
-        settings: "Configuración de Cuenta", history: "Historial de Viajes", products: "Mis Productos", taxi_panel: "Panel de Taxista", login: "Iniciar Sesión",
+        settings: "Configuración de Cuenta", history: "Historial de Viajes", products: "Mis Productos", taxi_panel: "Panel de Taxista", login: "Iniciar sesión",
         appearance: "Apariencia", light: "Claro", dark: "Oscuro", language: "Idioma", change_language: "Cambiar idioma", change_theme: "Cambiar tema",
         role_hotel: "Hotel", role_restaurant: "Restaurante", role_recreation: "Recreación", role_taxi: "Taxista", role_translator: "Traductor", role_traveler: "Viajero",
         role_admin: "Administrador", dashboard: "Mi Panel", switch_role: "Cambiar rol activo"
       },
       home: {
-        hero_title: "Planifica tu viaje con", hero_subtitle: "Explora destinos, sabores y experiencias inolvidables con un itinerario creado por inteligencia artificial.",
-        search_placeholder: "Buscar por nombre, descripción o ciudad...", distance: "Distancia", price: "Precio", explore_btn: "Explorar",
+        hero_title: "Planifica tu viaje con", hero_emphasis: "VIANova", hero_subtitle: "Busca un lugar o planea tu viaje con IA.", search: "Buscar", all: "Todos", plan: "Planear con IA",
+        search_placeholder: "¿A dónde quieres ir?", distance: "Distancia", price: "Precio", explore_btn: "Explorar",
         no_results: "No se encontraron resultados", back: "Volver a Explorar", navigate: "Ir al lugar",
         order_taxi: "Ordenar Taxi", hide_taxi: "Ocultar Taxi", "3d_model": "Ver Modelo 3D", virtual_tour: "Explorar Tour Virtual", ask_info: "Solicitar Información",
         filters: "Filtros", popular: "Popular", any: "Cualquiera",
@@ -67,8 +67,8 @@ const resources = {
         role_admin: "Administrator", dashboard: "My Dashboard", switch_role: "Switch active role"
       },
       home: {
-        hero_title: "Plan your trip with", hero_subtitle: "Explore destinations, flavors, and unforgettable experiences with an itinerary created by artificial intelligence.",
-        search_placeholder: "Search by name, description or city...", distance: "Distance", price: "Price", explore_btn: "Explore",
+        hero_title: "Plan your trip with", hero_emphasis: "VIANova", hero_subtitle: "Find a place or plan your trip with AI.", search: "Search", all: "All", plan: "Plan with AI",
+        search_placeholder: "Search places and experiences", distance: "Distance", price: "Price", explore_btn: "Explore",
         no_results: "No results found", back: "Back to Explore", navigate: "Navigate",
         order_taxi: "Order Taxi", hide_taxi: "Hide Taxi", "3d_model": "View 3D Model", virtual_tour: "Virtual Tour", ask_info: "Request Info",
         filters: "Filters", popular: "Popular", any: "Any",
@@ -121,8 +121,8 @@ const resources = {
         role_admin: "Administrateur", dashboard: "Mon Tableau de Bord", switch_role: "Changer de rôle actif"
       },
       home: {
-        hero_title: "Planifiez votre voyage avec", hero_subtitle: "Explorez des destinations, des saveurs et des expériences inoubliables avec un itinéraire créé par l'intelligence artificielle.",
-        search_placeholder: "Rechercher par nom, description ou ville...", distance: "Distance", price: "Prix", explore_btn: "Explorer",
+        hero_title: "Planifiez votre voyage avec", hero_emphasis: "VIANova", hero_subtitle: "Cherchez un lieu ou planifiez votre voyage avec l’IA.", search: "Chercher", all: "Tout", plan: "Planifier avec l’IA",
+        search_placeholder: "Chercher une destination", distance: "Distance", price: "Prix", explore_btn: "Explorer",
         no_results: "Aucun résultat trouvé", back: "Retour", navigate: "Naviguer",
         order_taxi: "Commander Taxi", hide_taxi: "Cacher Taxi", "3d_model": "Modèle 3D", virtual_tour: "Visite Virtuelle", ask_info: "Demander Info",
         filters: "Filtres", popular: "Populaire", any: "Tous",
@@ -175,8 +175,8 @@ const resources = {
         role_admin: "Administrador", dashboard: "Meu Painel", switch_role: "Mudar papel ativo"
       },
       home: {
-        hero_title: "Descubra o mundo com", hero_subtitle: "Explore os destinos mais exclusivos, sabores inesquecíveis e experiências imersivas.",
-        search_placeholder: "Pesquisar por nome, descrição ou cidade...", distance: "Distância", price: "Preço", explore_btn: "Explorar",
+        hero_title: "Planeje sua viagem com", hero_emphasis: "VIANova", hero_subtitle: "Encontre um lugar ou planeje sua viagem com IA.", search: "Buscar", all: "Todos", plan: "Planejar com IA",
+        search_placeholder: "Buscar um destino ou experiência", distance: "Distância", price: "Preço", explore_btn: "Explorar",
         no_results: "Nenhum resultado", back: "Voltar", navigate: "Ir",
         order_taxi: "Pedir Táxi", hide_taxi: "Ocultar Táxi", "3d_model": "Modelo 3D", virtual_tour: "Tour Virtual", ask_info: "Pedir Informação",
         filters: "Filtros", popular: "Popular", any: "Qualquer",
@@ -229,8 +229,8 @@ const resources = {
         role_admin: "管理员", dashboard: "我的面板", switch_role: "切换活动角色"
       },
       home: {
-        hero_title: "与探索世界", hero_subtitle: "探索最独特的目的地、难忘的风味和沉浸式体验。",
-        search_placeholder: "按名称、描述或城市搜索...", distance: "距离", price: "价格", explore_btn: "探索",
+        hero_title: "规划你的旅程", hero_emphasis: "VIANova", hero_subtitle: "探索目的地，或用人工智能规划行程。", search: "搜索", all: "全部", plan: "智能规划",
+        search_placeholder: "搜索目的地或体验", distance: "距离", price: "价格", explore_btn: "探索",
         no_results: "未找到结果", back: "返回", navigate: "导航",
         order_taxi: "叫出租车", hide_taxi: "隐藏", "3d_model": "3D模型", virtual_tour: "虚拟旅游", ask_info: "请求信息",
         filters: "筛选", popular: "流行", any: "任何",

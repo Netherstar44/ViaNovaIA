@@ -1,10 +1,9 @@
 import { LocationItem } from "@/data/mockData";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { MapPin, Star, Box, Eye } from "lucide-react";
+import { ArrowUpRight, Star, Box, Eye } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { lazy, Suspense, useState } from "react";
-import { motion } from "framer-motion";
+
 import { useTranslation } from "react-i18next";
 import TranslatedText from "./TranslatedText";
 import { CatalogImage } from "./CatalogImage";
@@ -13,11 +12,11 @@ const VRViewer = lazy(() => import("./VRViewer"));
 
 interface CardItemProps {
   item: LocationItem;
-  onViewMap?: () => void;
+  onSelect: () => void;
   ratingOverride?: number;
 }
 
-export default function CardItem({ item, onViewMap, ratingOverride }: CardItemProps) {
+export default function CardItem({ item, onSelect, ratingOverride }: CardItemProps) {
   const { t } = useTranslation();
   const [vrMode, setVrMode] = useState<'product' | 'interior' | null>(null);
   const displayRating = ratingOverride ?? item.rating ?? 0;
@@ -25,46 +24,24 @@ export default function CardItem({ item, onViewMap, ratingOverride }: CardItemPr
   const hasModel = Boolean(item.modelUrl);
 
   return (
-    <motion.div 
-      whileHover={{ y: -5 }}
-      transition={{ type: "spring", stiffness: 300, damping: 20 }}
-      className="h-full"
-    >
-      <div className="overflow-hidden transition-all h-full flex flex-col group border-none shadow-none bg-transparent cursor-pointer">
-        <div className="relative aspect-[1/1] w-full overflow-hidden rounded-[12px] mb-3">
-        <CatalogImage
-          src={item.image} 
-          alt={item.name} 
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-        />
-        <div className="absolute top-3 right-3">
-           <span className="liquid-glass-chip inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold text-[#1f1f1f]">
-             {t(`categories.${item.category}`)}
-           </span>
-        </div>
+    <article className="group relative min-w-0">
+      <div className="aspect-[4/3] overflow-hidden rounded-2xl bg-muted">
+        <CatalogImage src={item.image} alt="" className="size-full object-cover transition-transform duration-500 group-hover:scale-105" />
       </div>
-      
-      <div className="flex flex-col px-1 pb-2">
-        <div className="flex justify-between items-start">
-          <h3 className="text-[14px] font-bold text-foreground notranslate truncate pr-2">{item.name}</h3>
-          <div className="flex items-center gap-1 text-foreground shrink-0">
-            <Star className="h-3 w-3 fill-current" />
-            <span className="text-[14px] font-medium">{displayRating}</span>
-          </div>
-        </div>
-        {item.priceRange && (
-           <div className="text-[14px] text-muted-foreground mt-1 truncate">{item.priceRange} • {t(`categories.${item.category}`)}</div>
-        )}
-        {item.responsibleVerified && <p className="text-xs text-foreground">✓ Verificado: identidad del responsable</p>}
+      <div className="mt-3 flex items-center justify-between gap-2 text-sm text-muted-foreground">
+        <span>{t("categories." + item.category)} {item.priceRange}</span>
+        {displayRating > 0 && <span className="inline-flex items-center gap-1 font-semibold text-foreground">
+          <Star className="size-4 fill-primary text-primary-ink" aria-label="Valoración" />{displayRating}
+        </span>}
       </div>
-      
-      <div className="flex-grow px-1">
-        <p className="text-[14px] text-muted-foreground line-clamp-2">
-          <TranslatedText text={item.description} />
-        </p>
-      </div>
-      
-      <div className="flex flex-col gap-2 pt-3 px-1">
+      <h3 className="my-1">
+        <button onClick={onSelect} className="flex w-full items-center justify-between gap-2 text-left text-lg font-semibold tracking-tight after:absolute after:inset-0 after:rounded-2xl hover:text-primary-ink">
+          <span className="line-clamp-2 break-words notranslate">{item.name}</span><ArrowUpRight className="size-5 shrink-0" />
+        </button>
+      </h3>
+      {item.responsibleVerified && <p className="text-xs font-semibold text-primary-ink">Responsable verificado</p>}
+      <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground"><TranslatedText text={item.description} /></p>
+      <div className="relative mt-2">
         {(hasModel || hasPanorama) && (
           <div className={`grid ${hasModel && hasPanorama ? 'grid-cols-2' : 'grid-cols-1'} gap-2 w-full`}>
              {hasModel && <>
@@ -75,7 +52,7 @@ export default function CardItem({ item, onViewMap, ratingOverride }: CardItemPr
                 onClick={(e) => { e.stopPropagation(); setVrMode('product'); }}
              >
                <Box className="h-3 w-3" />
-               {t('home.3d_model', 'Ver Producto 3D')}
+               Modelo 3D
              </Button>
             <Dialog open={vrMode === 'product'} onOpenChange={(open) => !open && setVrMode(null)}>
               <DialogContent 
@@ -102,7 +79,7 @@ export default function CardItem({ item, onViewMap, ratingOverride }: CardItemPr
                 onClick={(e) => { e.stopPropagation(); setVrMode('interior'); }}
              >
                <Eye className="h-3 w-3" />
-               {t('home.virtual_tour', 'Ver Interior 360°')}
+               360°
              </Button>
             <Dialog open={vrMode === 'interior'} onOpenChange={(open) => !open && setVrMode(null)}>
               <DialogContent 
@@ -127,12 +104,7 @@ export default function CardItem({ item, onViewMap, ratingOverride }: CardItemPr
              )}
           </div>
         )}
-        <Button className="w-full gap-2" onClick={(e) => { e.stopPropagation(); if (onViewMap) onViewMap(); }}>
-           <MapPin className="h-4 w-4" />
-           {t('home.explore_btn', 'Ver en Mapa')}
-        </Button>
       </div>
-    </div>
-    </motion.div>
+    </article>
   );
 }
