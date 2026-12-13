@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { AnimatePresence } from "framer-motion";
+import { MotionConfig } from "framer-motion";
 import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -44,88 +44,6 @@ function PageLoader() {
   return <AppLoader variant="route" />;
 }
 
-const BOOT_MIN_MS = 450;
-const BOOT_MAX_MS = 1100;
-
-/**
- * Shows the brand splash while fonts, the shell chunk and first paint settle.
- * It never blocks for longer than BOOT_MAX_MS, and it skips the theatrics for
- * people who ask for reduced motion.
- *
- * Prerendered guide pages pass `splash={false}`: their HTML already paints the
- * article, so the overlay only delayed the first meaningful paint.
- */
-function BootGate({ children, splash = true }: { children: React.ReactNode; splash?: boolean }) {
-  const [booting, setBooting] = useState(splash);
-  // AnimatePresence keeps the exiting splash mounted until its exit tween ends.
-  // Browsers throttle requestAnimationFrame in background windows, so the tween
-  // can freeze forever. This layer is torn down unconditionally after the exit
-  // window, which guarantees the overlay never blocks the app.
-  const [splashLayer, setSplashLayer] = useState(splash);
-
-  useEffect(() => {
-    if (!splash) return;
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const minimum = reducedMotion ? 250 : BOOT_MIN_MS;
-    const maximum = reducedMotion ? 650 : BOOT_MAX_MS;
-    const startedAt = performance.now();
-    let settled = false;
-    let hideTimer = 0;
-
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      const remaining = Math.max(0, minimum - (performance.now() - startedAt));
-      hideTimer = window.setTimeout(() => setBooting(false), remaining);
-    };
-
-    const hardStop = window.setTimeout(() => setBooting(false), maximum);
-    const onReady = () => finish();
-
-    // No esperar a window.load: las fotos del hero no deben retener el splash.
-    // Con el DOM listo (y las fuentes resueltas) la app ya es interactiva.
-    if (document.readyState !== "loading") finish();
-    else document.addEventListener("DOMContentLoaded", onReady, { once: true });
-
-    const fonts = document.fonts;
-    if (fonts?.ready) void fonts.ready.then(finish).catch(finish);
-
-    return () => {
-      window.clearTimeout(hideTimer);
-      window.clearTimeout(hardStop);
-      document.removeEventListener("DOMContentLoaded", onReady);
-    };
-  }, [splash]);
-
-  useEffect(() => {
-    if (!splash || booting) return;
-    const teardown = window.setTimeout(() => setSplashLayer(false), 400);
-    return () => window.clearTimeout(teardown);
-  }, [booting, splash]);
-
-  useEffect(() => {
-    if (!splash || !splashLayer) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, [splashLayer, splash]);
-
-  if (!splash) return <>{children}</>;
-
-  return (
-    <>
-      {splashLayer ? (
-        <AnimatePresence>
-          {booting ? <AppLoader key="boot-splash" /> : null}
-        </AnimatePresence>
-      ) : null}
-      {children}
-    </>
-  );
-}
-
 /**
  * Mounts the assistant only after the first open request. Home, the mobile
  * dock and any other caller dispatch `vianova:open-chat`; the flag covers the
@@ -152,33 +70,7 @@ function ChatbotHost() {
   );
 }
 
-function prefetchPrimaryRoutes() {
-  const run = () => {
-    void import("@/pages/ProductStore");
-    void import("@/pages/SocialFeed");
-    void import("@/pages/Profile");
-    void import("@/pages/Login");
-  };
-
-  const w = window as Window & {
-    requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
-    cancelIdleCallback?: (id: number) => void;
-  };
-
-  if (w.requestIdleCallback) {
-    const id = w.requestIdleCallback(run, { timeout: 800 });
-    return () => w.cancelIdleCallback?.(id);
-  }
-
-  const timer = window.setTimeout(run, 200);
-  return () => window.clearTimeout(timer);
-}
-
 function Router() {
-  // Adelanta las pestañas del dock mientras termina el splash: el primer tap
-  // no debe quedarse en blanco esperando el chunk de la ruta.
-  useEffect(() => prefetchPrimaryRoutes(), []);
-
   return (
     <>
       <SmoothScroll />
@@ -243,12 +135,6 @@ function SeoManager() {
 }
 
 function App() {
-  // The guides ship prerendered HTML, so the boot splash only delays the
-  // article the visitor came to read.
-  const isPrerenderedGuide =
-    typeof window !== "undefined" &&
-    seoPages.some((page) => `/${page.slug}` === window.location.pathname.replace(/\/+$/, ""));
-
   return (
     <ThemeProvider
       attribute="class"
@@ -262,12 +148,12 @@ function App() {
       <SystemBarsSync />
       <LiquidGlassDefs />
       <SeoManager />
-      <BootGate splash={!isPrerenderedGuide}>
+      <MotionConfig reducedMotion="user">
         <QueryClientProvider client={queryClient}>
           <Toaster />
           <Router />
         </QueryClientProvider>
-      </BootGate>
+      </MotionConfig>
     </ThemeProvider>
   );
 }
