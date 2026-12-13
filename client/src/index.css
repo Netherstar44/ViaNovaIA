@@ -619,3 +619,44 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Breves entradas de portada. La carga del catálogo sigue siendo independiente. */
+@keyframes travel-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes travel-photo {
+  from { opacity: .65; transform: scale(1.045); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .travel-hero picture:not([hidden]) { animation: travel-photo 900ms cubic-bezier(.23,1,.32,1); }
+  .hero-copy > * { animation: travel-enter 500ms cubic-bezier(.23,1,.32,1) backwards; }
+  .hero-copy p { animation-delay: 60ms; }
+  .hero-copy form { animation-delay: 120ms; }
+  .hero-copy > button { animation-delay: 180ms; }
+  .glass-nav > div, #extra-filters:not([hidden]), #results-map:not([hidden]),
+  .discovery-grid article, #verificacion-facial video:not([hidden]) {
+    animation: travel-enter 250ms cubic-bezier(.23,1,.32,1) backwards;
+  }
+  .discovery-grid article:nth-child(2) { animation-delay: 40ms; }
+  .discovery-grid article:nth-child(3) { animation-delay: 80ms; }
+  .discovery-grid article:nth-child(4) { animation-delay: 120ms; }
+  :is(.travel-hero, .glass-nav, .category-strip) button, .discovery-action {
+    transition: transform 140ms ease, background-color 180ms ease, color 180ms ease;
+  }
+  :is(.travel-hero, .glass-nav, .category-strip) button:active, .discovery-action:active {
+    transform: scale(.96);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .discovery-grid article, .discovery-grid article h3 svg {
+      transition: transform 200ms cubic-bezier(.23,1,.32,1);
+    }
+    .discovery-grid article:hover { transform: translateY(-4px); }
+    .discovery-grid article:hover h3 svg { transform: translate(2px,-2px); }
+    .travel-hero button:hover, .glass-nav button:hover { transform: translateY(-2px); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .discovery-grid img { scale: 1 !important; }
+}
