@@ -128,7 +128,7 @@ Corte: **7 de noviembre de 2026**. Escala usada: **Operativo** = flujo principal
 | Offline | Parcial | El service worker cachea el shell y assets; las APIs y las escrituras siguen requiriendo red. |
 | Android | Prototipo | APK debug compilado y publicado como asset de GitHub Releases. Sin firma de producción ni publicación en Play Store. |
 | Expo | Prototipo separado | App de validación en `mobile/`; no se empaqueta con Capacitor. |
-| Calidad | Cobertura inicial | `tsc` sin errores y 119 pruebas automatizadas. No hay suite E2E continua ni pruebas de carga. |
+| Calidad | Cobertura inicial | `tsc` sin errores y 122 pruebas automatizadas. No hay suite E2E continua ni pruebas de carga. |
 | Operación | MVP | Logs de plataforma, healthcheck y rate limiting. Sin APM, alertas ni SLA dedicado. |
 
 **Lectura correcta:** esto es un MVP avanzado, no un producto transaccional cerrado. Antes de operar con dinero real o tráfico alto hay que resolver pagos, offline de escrituras, observabilidad y autoridad de dominio.
@@ -320,7 +320,7 @@ sequenceDiagram
 
 ### Recorrido web
 
-1. En `/`, usa **Buscar** o Enter para saltar a los resultados. La búsqueda admite palabras repartidas entre el nombre y la descripción e ignora acentos. Los controles de la portada cambian la fotografía de forma manual.
+1. En `/`, usa **Buscar** o Enter para saltar a los resultados. La búsqueda admite palabras repartidas entre el nombre y la descripción e ignora acentos. La portada cambia de destino cada siete segundos mientras está visible. Puedes pausar, reanudar o avanzar con las flechas. Con movimiento reducido o ahorro de datos detectado empieza en pausa.
 2. Filtra por categoría, precio o distancia. Si se deniega la ubicación, se retira el filtro de distancia y se muestra un aviso. **Ver mapa** abre el mapa bajo demanda. La lista muestra hasta 12 lugares por lote y conserva los filtros al volver del detalle.
 3. En `/explore`, busca productos por nombre, descripción, categoría o proveedor. **Cargar más** amplía la búsqueda local en lotes de hasta 50. Cada tarjeta se puede abrir con teclado.
 4. En `/login` están el acceso, registro, recuperación y los métodos opcionales. La disponibilidad del acceso facial depende de la configuración del servidor. Consulta [Verificación de identidad](#verificación-de-identidad-y-captura-esférica).
@@ -946,7 +946,7 @@ cd android && ./gradlew assembleDebug --console=plain
 | Control | Comando | Resultado local (13 dic 2026) | Alcance |
 |---|---|---|---|
 | Tipos | `npm run check` | 0 errores | Archivos incluidos por tsconfig, excepto pruebas y Worker. |
-| Pruebas | `npm test` | 119/119 | Seguridad, utilidades de panorama, tiempo y configuración de despliegue. |
+| Pruebas | `npm test` | 122/122 | Seguridad, utilidades de panorama, tiempo y configuración de despliegue. |
 | Build | `npm run build` | Correcto | SPA, bundle de servidor, guías prerenderizadas y sitemap. |
 | Regresión Vercel | `tests/deploy-config.test.ts` | Correcto | Impide rewrites `/api` con extensión bajo `cleanUrls`. |
 
@@ -1194,7 +1194,7 @@ ViaNovaIA aspira a ser el **sistema operativo de viajes locales de Colombia**: u
 
 La integración facial de desarrollo, sus límites y requisitos están en [docs/identity-verification.md](docs/identity-verification.md). No hay umbral de reconocimiento habilitado sin calibración ni cambios automáticos de producción.
 
-La sección está al principio de `/settings`, accesible desde el menú de cuenta → **Verificación facial**. La vista previa local de cámara funciona incluso si el servicio de identidad no está disponible. El registro requiere consentimiento específico, configuración del servidor y calibración; la revisión manual permite verificar sin biometría. La migración aditiva de identidad se aplicó a la base configurada con autorización escrita; la clave generada en `.env` local debe configurarse también en el entorno de Vercel, sin compartirla ni subirla al repositorio.
+La sección está al principio de `/settings`, accesible desde el menú de cuenta → **Verificación facial**. Al añadir el rostro, sigue las flechas y confirma las cinco posiciones. Después de la aprobación documental, vuelve a **Verificar con cámara**. La vista previa local de cámara funciona incluso si el servicio de identidad no está disponible. El registro requiere consentimiento específico, configuración del servidor y calibración; la revisión manual permite verificar sin biometría. La migración aditiva de identidad se aplicó a la base configurada con autorización escrita; la clave generada en `.env` local debe configurarse también en el entorno de Vercel, sin compartirla ni subirla al repositorio.
 
 El diagnóstico, la captura y la evidencia del visor esférico están en [docs/spherical-capture.md](docs/spherical-capture.md). Las zonas no capturadas se declaran; una imagen 2:1 no demuestra por sí sola cobertura completa.
 

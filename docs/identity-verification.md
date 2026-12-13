@@ -64,6 +64,12 @@ Como no hay dataset autorizado, la herramienta local `npm run face:collect` perm
 
 El procedimiento, el protocolo de sesiones, la retención, el borrado y la generación del manifest están en [`docs/face-collection.md`](face-collection.md). La herramienta no se ejecutó con personas reales: **falta la autorización del responsable y la revisión legal del consentimiento**. El flag técnico no sustituye esa autorización.
 
+## Cámara y piloto experimental
+
+En Ajustes → Verificación facial puedes abrir la vista previa sin subir imágenes. Para registrar o comparar el rostro, autoriza el tratamiento correspondiente y confirma cada una de las cinco posiciones siguiendo las flechas del vídeo en espejo. Al ocultar la pestaña se apaga la cámara. Si interrumpes el reto, empieza otro. La autorización oficial se actualizó para incluir el acceso facial y se debe renovar si se aceptó una versión anterior. El borrador sigue pendiente de revisión jurídica.
+
+El piloto requiere invitación de administración, cifrado, motor compatible y consentimiento experimental separado. Una coincidencia experimental no da acceso a la cuenta, insignia ni autorización para conducir. La persona puede eliminar su muestra desde Ajustes aunque haya perdido la invitación. El plazo configurado por `FACE_PILOT_RETENTION_DAYS` se limita a siete días. Los retos y plantillas del piloto se incluyen en la fecha de purga al guardar el registro. Las filas anteriores sin esa fecha requieren lectura o actualización para aplicar la limpieza. No se modificaron datos existentes.
+
 ## Exactitud y calibración
 
 `docs/face-calibration-report.json` declara 0 comparaciones y FAR/FRR/umbral **no disponibles**. El usuario confirmó que no dispone de un conjunto de prueba autorizado: la verificación automática permanece pendiente; la vista previa y la revisión manual no requieren inventar un umbral. Las pruebas unitarias usan descriptores sintéticos y no acreditan exactitud. El smoke real solo demuestra carga del motor/decodificador/modelos y rechazo de un JPEG sin rostro. La revisión de datasets y las licencias descartadas están en `docs/face-dataset-review.md`.
