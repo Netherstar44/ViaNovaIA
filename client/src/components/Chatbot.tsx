@@ -84,7 +84,7 @@ async function requestChat(payload: Record<string, unknown>): Promise<any> {
 
 function chatFailureMessage(
   error: unknown,
-  t: (key: string, defaultValue: string, options?: Record<string, unknown>) => string,
+  t: import("i18next").TFunction,
 ): string {
   const code = error instanceof ChatRequestError ? error.code : 'unknown';
   switch (code) {
