@@ -6,7 +6,7 @@ import { BIOMETRIC_CONSENT, CONSENT_VERSION, PILOT_CONSENT, PILOT_CONSENT_VERSIO
 import { Button } from "@/components/ui/button";
 import { IdentityBadge } from "./IdentityBadge";
 
-const actions: Record<string, string> = { center: "Mira de frente", left: "Gira la cabeza hacia tu derecha", right: "Gira la cabeza hacia tu izquierda" };
+import { FaceStep } from "./FaceStep";
 
 type Step = { id: string; action: string; step: number };
 type Quality = { facePixels: number; light: number; sharpness: number; yaw: number; roll: number };
@@ -78,7 +78,7 @@ export function IdentityVerification() {
   const [pilotMessage, setPilotMessage] = useState("");
 
   useEffect(() => {
-    if (!step && !pilotStep) return;
+    if (!step && !pilotStep?.action) return;
     let stopped = false, timer: ReturnType<typeof setTimeout>;
     const detect = async () => {
       try {
@@ -99,7 +99,7 @@ export function IdentityVerification() {
     void detect();
     return () => { stopped = true; clearTimeout(timer); };
     // A single lightweight local detector per camera session. No client descriptors.
-  }, [!!step, !!pilotStep]);
+  }, [!!step, !!pilotStep?.action]);
 
   const stop = () => {
     stream.current?.getTracks().forEach(t => t.stop());
@@ -168,7 +168,8 @@ export function IdentityVerification() {
     try {
       await openCamera();
       if (cancelled.current) return;
-      setStep(await (await apiRequest("POST", "/api/identity/challenge", { purpose: data?.enrolled ? "verify" : "enroll" })).json());
+      const next = await (await apiRequest("POST", "/api/identity/challenge", { purpose: data?.enrolled ? "verify" : "enroll" })).json();
+      if (stream.current) setStep(next);
     } catch (e) { stop(); throw e; }
   });
 
@@ -177,15 +178,16 @@ export function IdentityVerification() {
     try {
       const next = await (await apiRequest("POST", "/api/identity/frame", { id: step.id, jpeg: captureJpeg() })).json();
       if (next.done) { stop(); setMessage(next.pendingApproval ? "Enrolamiento recibido. Un administrador debe cotejar el documento y aprobar tu nombre." : "Identidad verificada. Ya puedes iniciar el turno."); }
-      else setStep(next);
+      else if (stream.current) setStep(next);
     } catch (e) { stop(); throw e; }
   });
 
   const beginPilot = () => runPilot(async () => {
     try {
       await openCamera();
+      if (cancelled.current) return;
       const next = await (await apiRequest("POST", "/api/identity/pilot/challenge", { purpose: data?.pilot?.enrolled ? "verify" : "enroll" })).json();
-      setPilotStep(next);
+      if (stream.current || next.done || next.rejected) setPilotStep(next);
       setPilotMessage("");
     } catch (e) { stop(); throw e; }
   });
@@ -201,17 +203,34 @@ export function IdentityVerification() {
         stream.current = null;
         setCameraOpen(false);
       }
-      setPilotStep(next);
+      if (stream.current || next.done || next.rejected) setPilotStep(next);
     } catch (e) { stop(); throw e; }
   });
 
   useEffect(() => {
-    if (cameraOpen) video.current?.scrollIntoView({ block: "center" });
+    if (cameraOpen) video.current?.scrollIntoView({ block: "start" });
+  }, [cameraOpen, !!step, !!pilotStep?.action]);
+
+  useEffect(() => {
+    if (!cameraOpen) return;
+    const close = () => { stop(); setMessage("Cámara cerrada. Puedes empezar de nuevo."); };
+    const onHidden = () => { if (document.hidden) close(); };
+    const track = stream.current?.getVideoTracks()[0];
+    track?.addEventListener("ended", close);
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      track?.removeEventListener("ended", close);
+      document.removeEventListener("visibilitychange", onHidden);
+    };
   }, [cameraOpen]);
 
   const pilot = data?.pilot;
+  useEffect(() => {
+    if ((step && (!faceReady || !data?.consent)) ||
+        (pilotStep?.action && (!pilot?.ready || !pilot.consent))) stop();
+  }, [step, pilotStep, faceReady, data?.consent, pilot?.ready, pilot?.consent]);
 
-  return <section id="verificacion-facial" className="rounded-2xl border border-border bg-card p-4 space-y-3" aria-labelledby="verificacion-facial-titulo">
+  return <section id="verificacion-facial" className="rounded-2xl border border-border bg-card p-4 space-y-3 [&_button]:max-w-full [&_button]:whitespace-normal" aria-labelledby="verificacion-facial-titulo">
     <h2 id="verificacion-facial-titulo" className="text-lg font-semibold">Verificación facial</h2>
     <div className="flex flex-wrap gap-2">
       <Button variant="outline" disabled={busy || cameraOpen} onClick={preview}>Abrir cámara de vista previa</Button>
@@ -224,7 +243,7 @@ export function IdentityVerification() {
       <Button variant="outline" disabled={isFetching} onClick={() => refetch()}>Reintentar conexión</Button>
     </div>}
     {available && <IdentityBadge identity={data?.identity} />}
-    {available && data?.calibration?.development && <p role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-sm text-foreground">
+    {faceReady && data?.calibration?.development && <p role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-sm text-foreground">
       Modo desarrollo local: la calibración facial <strong>no está aprobada</strong>. Puedes registrar y probar tu rostro en este equipo, pero no se considera evidencia de producción ni concede una identidad verificada.
     </p>}
     {available && !faceReady && <p role="status" className="text-sm text-muted-foreground">El registro facial está pendiente de habilitación{data?.calibration?.reason ? `: ${data.calibration.reason}` : "."} Puedes abrir la vista previa de cámara; para registrar el rostro, contacta al administrador.</p>}
@@ -233,12 +252,19 @@ export function IdentityVerification() {
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} className="mt-1 h-5 w-5" />Autorizo específicamente el tratamiento facial descrito en el borrador.</label>
       <Button disabled={!accepted || busy} onClick={() => run(async () => { await apiRequest("POST", "/api/identity/consent", { version: CONSENT_VERSION, accepted: true }); })}>Guardar autorización</Button></>}
     <div className="flex flex-wrap gap-2">
-      {available && data?.consent && <Button variant="outline" disabled={busy} onClick={() => run(async () => { stop(); await apiRequest("DELETE", "/api/identity/consent"); setAccepted(false); setMessage("Autorización revocada y plantilla eliminada."); })}>Revocar y eliminar plantilla</Button>}
+      {available && (data?.consent || data?.enrolled) && <Button variant="outline" disabled={busy} onClick={() => run(async () => { stop(); await apiRequest("DELETE", "/api/identity/consent"); setAccepted(false); setMessage("Autorización revocada y plantilla eliminada."); })}>Revocar y eliminar plantilla</Button>}
     </div>
     {available && data.pendingApproval && <p role="status" className="rounded-xl bg-muted p-3 text-sm">Rostro registrado. La verificación de identidad queda pendiente de aprobación documental.</p>}
     {available && data.faceLogin?.ready && data.faceLogin.enrolled && !data.faceLogin.locked &&
       <p className="text-sm font-medium">Para entrar con tu rostro, elige «Rostro» en la pantalla de acceso.</p>}
 
+    {available && pilot?.consent && !pilot.invited && (
+      <Button variant="outline" disabled={busy} onClick={() => run(async () => {
+        stop();
+        await apiRequest("DELETE", "/api/identity/pilot/consent");
+        setMessage("Autorización revocada y muestra piloto eliminada.");
+      })}>Revocar y eliminar muestra piloto</Button>
+    )}
     {available && pilot?.invited && <div className="space-y-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4">
       <div>
         <h3 className="text-base font-semibold">Prueba experimental de reconocimiento facial</h3>
@@ -268,7 +294,7 @@ export function IdentityVerification() {
           <input type="checkbox" checked={pilotAccepted} onChange={e => setPilotAccepted(e.target.checked)} className="mt-1 h-5 w-5" />
           Autorizo esta prueba experimental y entiendo que no valida mi identidad.
         </label>
-        <Button disabled={!pilotAccepted || busy} onClick={() => runPilot(async () => {
+        <Button disabled={!pilot.ready || !pilotAccepted || busy} onClick={() => runPilot(async () => {
           await apiRequest("POST", "/api/identity/pilot/consent", { version: PILOT_CONSENT_VERSION, accepted: true });
         })}>Guardar autorización del piloto</Button>
       </> : <>
@@ -283,10 +309,6 @@ export function IdentityVerification() {
             setPilotMessage("Autorización del piloto revocada y muestra eliminada.");
           })}>Revocar y eliminar muestra piloto</Button>
         </div>
-        {pilotStep?.action && <div className="space-y-2">
-          <p role="status">Paso {(pilotStep.step ?? 0) + 1} de 5: {actions[pilotStep.action]}. Usa luz frontal y mantén el rostro dentro del encuadre.</p>
-          <Button disabled={busy} onClick={capturePilot}>Confirmar posición</Button>
-        </div>}
         {pilotStep?.quality && <p className="text-xs text-muted-foreground">{describeQuality(pilotStep.quality)} · distancia {pilotStep.distance ?? "—"} · resultado {pilotStep.result ?? "—"}</p>}
         <p role="status" aria-live="polite" className="text-sm break-words">{pilotMessage}</p>
       </>}
@@ -294,8 +316,10 @@ export function IdentityVerification() {
 
     <video ref={video} muted autoPlay playsInline aria-label="Cámara para verificar tu rostro" hidden={!cameraOpen} className="max-h-64 w-full -scale-x-100 rounded-xl bg-black object-contain" />
     {cameraOpen && !step && !pilotStep?.action && <div className="space-y-2"><p className="text-sm text-muted-foreground">Esta vista previa permanece en tu dispositivo. El registro del rostro solo empieza después de guardar tu autorización y cuando el servicio esté disponible.</p><Button variant="outline" disabled={busy} onClick={stop}>Cerrar cámara</Button></div>}
-    {cameraOpen && pilotStep?.action && <Button variant="outline" disabled={busy} onClick={stop}>Cerrar cámara</Button>}
-    {step && <div className="flex flex-wrap items-center gap-2"><p role="status">Paso {step.step + 1} de 5: {actions[step.action]}. Usa luz frontal y mantén el teléfono derecho.</p><p className="text-sm">{guide}</p><Button disabled={busy} onClick={capture}>Confirmar posición</Button><Button variant="outline" disabled={busy} onClick={stop}>Cerrar cámara</Button></div>}
+    {cameraOpen && step && <FaceStep key={step.id} position={step.step} action={step.action} busy={busy}
+      guide={guide} capture={capture} stop={stop} />}
+    {cameraOpen && pilotStep?.action && <FaceStep key={pilotStep.id} position={pilotStep.step ?? 0}
+      action={pilotStep.action} busy={busy} guide={guide} capture={capturePilot} stop={stop} />}
     <p role="status" aria-live="polite" className="text-sm break-words">{busy ? "Procesando en el servidor…" : message}</p>
   </section>;
 }

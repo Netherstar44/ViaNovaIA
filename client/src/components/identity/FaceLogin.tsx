@@ -5,13 +5,9 @@ import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Camera, Loader2, ScanFace } from "lucide-react";
+import { Loader2, ScanFace } from "lucide-react";
 
-const actions: Record<string, string> = {
-  center: "Mira de frente",
-  left: "Gira la cabeza hacia tu derecha",
-  right: "Gira la cabeza hacia tu izquierda",
-};
+import { FaceStep } from "./FaceStep";
 
 type Step = { id: string; action: string; step: number };
 
@@ -74,6 +70,20 @@ export function FaceLogin({ initialIdentifier = "", onRequires2FA, onMessage }: 
     };
   }, []);
 
+  useEffect(() => {
+    if (!cameraOpen) return;
+    video.current?.scrollIntoView({ block: "start" });
+    const close = () => { stop(); setStatus("Cámara cerrada. Vuelve a iniciar el reto."); };
+    const onHidden = () => { if (document.hidden) close(); };
+    const track = stream.current?.getVideoTracks()[0];
+    document.addEventListener("visibilitychange", onHidden);
+    track?.addEventListener("ended", close);
+    return () => {
+      document.removeEventListener("visibilitychange", onHidden);
+      track?.removeEventListener("ended", close);
+    };
+  }, [cameraOpen, !!step]);
+
   const openCamera = async () => {
     if (stream.current && video.current) return;
     if (!window.isSecureContext || !navigator.mediaDevices) {
@@ -135,8 +145,7 @@ export function FaceLogin({ initialIdentifier = "", onRequires2FA, onMessage }: 
       await openCamera();
       if (cancelled.current) return;
       const challenge = await postJson("/api/identity/login/challenge", { identifier: account });
-      setStep(challenge);
-      setStatus(`Paso 1 de 5: ${actions[challenge.action] ?? "Sigue la indicación"}.`);
+      if (stream.current) setStep(challenge);
     } catch (error) {
       stop();
       fail(error);
@@ -173,8 +182,7 @@ export function FaceLogin({ initialIdentifier = "", onRequires2FA, onMessage }: 
         );
         return;
       }
-      setStep(next);
-      setStatus(`Paso ${next.step + 1} de 5: ${actions[next.action] ?? "Sigue la indicación"}.`);
+      if (stream.current) setStep(next);
     } catch (error) {
       stop();
       fail(error);
@@ -218,11 +226,6 @@ export function FaceLogin({ initialIdentifier = "", onRequires2FA, onMessage }: 
             <><ScanFace className="mr-2 h-5 w-5" /> Entrar con mi rostro</>
           )}
         </Button>
-        {cameraOpen && (
-          <Button type="button" variant="outline" className="h-12 rounded-xl" disabled={busy} onClick={stop}>
-            <Camera className="mr-2 h-4 w-4" /> Cerrar cámara
-          </Button>
-        )}
       </div>
 
       <video
@@ -232,20 +235,11 @@ export function FaceLogin({ initialIdentifier = "", onRequires2FA, onMessage }: 
         playsInline
         aria-label="Cámara para iniciar sesión con tu rostro"
         hidden={!cameraOpen}
-        className="max-h-64 w-full rounded-xl bg-black object-contain"
+        className="max-h-64 w-full -scale-x-100 rounded-xl bg-black object-contain"
       />
 
-      {step && (
-        <div className="space-y-2 rounded-xl border border-border bg-secondary/30 p-3">
-          <p role="status" className="text-sm font-medium">
-            Paso {step.step + 1} de 5: {actions[step.action] ?? "Sigue la indicación"}.
-          </p>
-          <p className="text-xs text-muted-foreground">Usa luz frontal y mantén el rostro dentro del encuadre.</p>
-          <Button type="button" className="w-full h-11 rounded-xl" disabled={busy} onClick={capture}>
-            {busy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Comprobando...</> : "Confirmar posición"}
-          </Button>
-        </div>
-      )}
+      {step && <FaceStep key={step.id} position={step.step} action={step.action}
+        busy={busy} capture={capture} stop={stop} />}
 
       <p role="status" aria-live="polite" className="min-h-5 text-sm break-words text-muted-foreground">
         {status}
