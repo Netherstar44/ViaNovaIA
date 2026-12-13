@@ -8,11 +8,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ArrowRight, Mail, KeyRound, ArrowLeft, Check, AlertCircle, Eye, EyeOff, Loader2, Fingerprint } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import AppLoader from "@/components/AppLoader";
-import GlassCanvas from "@/components/ui/GlassCanvas";
+
 import { FaceLogin } from "@/components/identity/FaceLogin";
 import { Capacitor } from '@capacitor/core';
 import { apiBase } from "@/lib/queryClient";
-import logoPrincipal from "@/assets/Logo_principal-removebg-preview.webp";
+import logoPrincipal from "@/assets/brand-mark-principal.webp";
 
 // forgot flow steps: email → token → newPassword
 type ForgotStep = "email" | "token" | "newPassword";
@@ -259,8 +259,8 @@ export default function Login() {
       setMessage({ type: "error", text: "Las contraseñas no coinciden" });
       return;
     }
-    if (regPassword.length < 6) {
-      setMessage({ type: "error", text: "La contraseña debe tener al menos 6 caracteres" });
+    if (regPassword.length < 8) {
+      setMessage({ type: "error", text: "La contraseña debe tener al menos 8 caracteres" });
       return;
     }
     if (!regEmail.includes("@")) {
@@ -329,8 +329,8 @@ export default function Login() {
       setMessage({ type: "error", text: "Las contraseñas no coinciden" });
       return;
     }
-    if (newPassword.length < 6) {
-      setMessage({ type: "error", text: "La contraseña debe tener al menos 6 caracteres" });
+    if (newPassword.length < 8) {
+      setMessage({ type: "error", text: "La contraseña debe tener al menos 8 caracteres" });
       return;
     }
     setIsSubmitting(true);
@@ -354,7 +354,7 @@ export default function Login() {
   // ────────────────────────── RENDER ──────────────────────────
 
   return (
-    <main className="flex min-h-screen bg-background relative overflow-hidden text-foreground">
+    <main className="flex min-h-screen bg-background relative text-foreground">
       <button
         type="button"
         onClick={goBack}
@@ -365,40 +365,31 @@ export default function Login() {
         <ArrowLeft className="h-4 w-4" />
         Volver
       </button>
-      {/* LEFT SIDE — BRANDING */}
-      <div className="hidden lg:flex w-1/2 relative bg-secondary/20 items-center justify-center overflow-hidden">
-        <div className="absolute top-[-10%] left-[-10%] w-[60%] h-[60%] bg-primary/20 blur-[120px] rounded-full pointer-events-none" />
-        <div className="absolute bottom-[-10%] right-[-10%] w-[60%] h-[60%] bg-primary/10 blur-[120px] rounded-full pointer-events-none" />
-        <div className="z-10 text-center px-12 max-w-xl">
-          <motion.div initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 1 }} className="mb-8 flex justify-center">
-            <img src={logoPrincipal} alt="VIANova" className="w-48 h-48 md:w-64 md:h-64 object-contain drop-shadow-2xl" />
-          </motion.div>
-          <motion.h1 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.2 }} className="text-5xl font-heading font-extrabold tracking-tight mb-6">
-            Bienvenido a <span className="text-primary notranslate">VIANova</span>
-          </motion.h1>
-          <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.4 }} className="text-lg text-muted-foreground/80 leading-relaxed">
-            Tu asistente inteligente de viaje. Descubre destinos increíbles, planifica rutas y conéctate con los mejores servicios locales.
-          </motion.p>
+      <aside className="sticky top-0 hidden h-dvh w-1/2 flex-col justify-end bg-neutral-900 p-14 text-white lg:flex">
+        <picture className="absolute inset-0">
+          <source media="(min-width: 1024px)" srcSet="/images/colombia/cartagena-900.avif" type="image/avif" />
+          <source media="(min-width: 1024px)" srcSet="/images/colombia/cartagena-900.webp" />
+          <img className="size-full object-cover" alt="" src={logoPrincipal} />
+        </picture>
+        <div className="absolute inset-0 bg-linear-to-t from-black/85 via-transparent to-black/10" />
+        <div className="relative">
+          <p className="text-4xl font-heading font-bold tracking-tight">Planifica tu viaje con<br /><span className="notranslate text-5xl text-primary">VIANova</span></p>
+          <p className="mt-5 text-sm">Cartagena, Bolívar</p>
         </div>
-      </div>
-
-      {/* RIGHT SIDE — FORMS */}
-      <div className="relative z-10 flex w-full items-center justify-center bg-background p-4 sm:p-8 lg:w-1/2 lg:border-l lg:border-border/60 lg:p-12">
-        <motion.div initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }} className="glass-panel lg-surface lg-surface--panel w-full max-w-md rounded-3xl p-6 sm:p-8">
-          <GlassCanvas variant="panel" />
-          {/* Mobile logo */}
-          <div className="mb-8 lg:hidden flex flex-col items-center">
-            <img src={logoPrincipal} alt="VIANova" className="w-32 h-32 sm:w-40 sm:h-40 object-contain drop-shadow-2xl mb-2" />
-            <h1 className="text-3xl font-heading font-bold notranslate">VIANova</h1>
-          </div>
+      </aside>
+      <div className="mx-auto flex w-full items-center justify-center px-5 pb-10 pt-20 sm:px-8 lg:w-1/2 lg:pt-10">
+        <div className="w-full max-w-sm">
+          <h1 className="mb-6 flex items-center gap-2 text-xl font-bold notranslate">
+            <img src={logoPrincipal} alt="" className="size-9 object-contain" />VIANova
+          </h1>
 
           {/* Message */}
           <AnimatePresence>
             {message && (
               <motion.div initial={{ opacity: 0, y: -10, height: 0 }} animate={{ opacity: 1, y: 0, height: "auto" }} exit={{ opacity: 0, y: -10, height: 0 }}
-                className={`mb-6 p-4 rounded-xl flex items-start gap-3 text-sm border ${message.type === "success" ? "bg-green-500/10 border-green-500/30 text-green-400" : "bg-red-500/10 border-red-500/30 text-red-400"}`}>
+                className={`mb-6 p-4 rounded-xl flex items-start gap-3 text-sm border ${message.type === "success" ? "bg-green-500/10 border-green-500/30 text-foreground" : "bg-red-500/10 border-red-500/30 text-foreground"}`}>
                 {message.type === "success" ? <Check className="h-5 w-5 shrink-0 mt-0.5" /> : <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />}
-                <span>{message.text}</span>
+                <span role="alert">{message.text}</span>
               </motion.div>
             )}
           </AnimatePresence>
@@ -407,13 +398,13 @@ export default function Login() {
             {/* ═══════════════ AUTH VIEW ═══════════════ */}
             {viewMode === "auth" && (
               <motion.div key="auth" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.3 }}>
-                <div className="mb-10 lg:text-left text-center">
-                  <h2 className="text-3xl font-semibold mb-2">Ingresar</h2>
-                  <p className="text-muted-foreground text-sm">Elige tu método preferido para acceder</p>
+                <div className="mb-5">
+                  <h2 className="text-3xl font-semibold mb-2">Accede a tu cuenta</h2>
+
                 </div>
 
                 {/* Google */}
-                <div className="mb-8">
+                <div className="mb-5">
                   <Button variant="outline" className="w-full h-12 flex items-center justify-center gap-3 bg-secondary/30 hover:bg-secondary/60 border-border transition-all group" onClick={handleGoogleLogin}>
                     <svg className="w-5 h-5 transition-transform group-hover:scale-110" viewBox="0 0 24 24"><path d="M21.35 11.1h-9.17v2.92h5.28c-.23 1.34-.92 2.48-1.96 3.25v2.7h3.17c1.85-1.71 2.92-4.22 2.92-7.27 0-.63-.06-1.24-.18-1.82z" fill="#4285F4" /><path d="M12.18 22c2.63 0 4.83-.87 6.44-2.36l-3.17-2.7c-.88.59-2.01.94-3.27.94-2.52 0-4.66-1.7-5.43-3.99H3.48v2.5C5.09 19.9 8.35 22 12.18 22z" fill="#34A853" /><path d="M6.75 13.89c-.2-.6-.31-1.24-.31-1.89s.11-1.29.31-1.89V7.6H3.48C2.57 8.97 2 10.57 2 12.33s.57 3.36 1.48 4.73l3.27-2.5z" fill="#FBBC05" /><path d="M12.18 5.5c1.43 0 2.72.49 3.74 1.46l2.8-2.8C16.99 2.5 14.79 1.5 12.18 1.5 8.35 1.5 5.09 3.6 3.48 6.5l3.27 2.5c.77-2.29 2.91-3.99 5.43-3.99z" fill="#EA4335" /></svg>
                     <span className="font-medium">Continuar con Google</span>
@@ -427,18 +418,18 @@ export default function Login() {
                     <Fingerprint className="w-5 h-5" />
                     <span className="font-medium">Entrar con passkey</span>
                   </Button>
-                  <p className="mt-2 text-center text-[11px] text-muted-foreground/70">
+                  <p className="mt-2 text-center text-[11px] text-muted-foreground">
                     Usa el rostro, la huella o el PIN de tu dispositivo. Debes activarla antes en Ajustes → Acceso y seguridad.
                   </p>
                 </div>
 
-                <div className="relative mb-8">
+                <div className="relative mb-5">
                   <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-border/50" /></div>
-                  <div className="relative flex justify-center text-xs uppercase"><span className="bg-background px-4 text-muted-foreground/60">O usa tu cuenta local</span></div>
+                  <div className="relative flex justify-center text-xs uppercase"><span className="bg-background px-4 text-muted-foreground">O usa tu cuenta local</span></div>
                 </div>
 
                 <Tabs value={authTab} onValueChange={(value) => { setAuthTab(value); clearMessage(); }} className="w-full">
-                  <TabsList className="grid w-full grid-cols-3 mb-8 bg-secondary/50 p-1 rounded-xl">
+                  <TabsList className="grid w-full grid-cols-3 mb-5 bg-secondary/50 p-1 rounded-xl">
                     <TabsTrigger value="login" className="rounded-lg data-[state=active]:bg-card data-[state=active]:shadow-sm">Ingreso</TabsTrigger>
                     <TabsTrigger value="face" className="rounded-lg data-[state=active]:bg-card data-[state=active]:shadow-sm">Rostro</TabsTrigger>
                     <TabsTrigger value="register" className="rounded-lg data-[state=active]:bg-card data-[state=active]:shadow-sm">Registro</TabsTrigger>
@@ -459,7 +450,7 @@ export default function Login() {
                             required
                             className="bg-secondary/20 h-12 px-4 rounded-xl border-border/50 focus-visible:ring-primary focus-visible:border-primary transition-all text-center tracking-[0.5em] font-mono"
                           />
-                          <p className="text-xs text-muted-foreground/60">Enviamos un código a tu correo. Expira en 10 minutos.</p>
+                          <p className="text-xs text-muted-foreground">Enviamos un código a tu correo. Expira en 10 minutos.</p>
                         </div>
                         <Button className="w-full h-12 bg-primary text-primary-foreground hover:bg-primary/90 font-bold rounded-xl" type="submit" disabled={verifying2FA || twoFACode.length < 6}>
                           {verifying2FA ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Verificando...</> : "Verificar código"}
@@ -472,17 +463,17 @@ export default function Login() {
                     <form onSubmit={handleLogin} className="space-y-4">
                       <div className="space-y-2">
                         <Label htmlFor="login-username" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Usuario o Correo</Label>
-                        <Input id="login-username" placeholder="usuario o correo@ejemplo.com" value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} required className="bg-secondary/20 h-12 px-4 rounded-xl border-border/50 focus-visible:ring-primary focus-visible:border-primary transition-all" />
+                        <Input id="login-username" autoComplete="username" placeholder="usuario o correo@ejemplo.com" value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} required className="bg-secondary/20 h-12 px-4 rounded-xl border-border/50 focus-visible:ring-primary focus-visible:border-primary transition-all" />
                       </div>
                       <div className="space-y-2">
                         <div className="flex items-center justify-between">
                           <Label htmlFor="login-password" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Contraseña</Label>
-                          <button type="button" onClick={() => { clearMessage(); setViewMode("forgot"); setForgotStep("email"); }} className="text-xs text-primary hover:text-primary/80 font-medium transition-colors">
+                          <button type="button" onClick={() => { clearMessage(); setViewMode("forgot"); setForgotStep("email"); }} className="text-xs text-primary-ink hover:underline font-medium transition-colors">
                             ¿Olvidaste tu contraseña?
                           </button>
                         </div>
                         <div className="relative">
-                          <Input id="login-password" type={showLoginPass ? "text" : "password"} placeholder="••••••••" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} required className="bg-secondary/20 h-12 px-4 pr-12 rounded-xl border-border/50 focus-visible:ring-primary focus-visible:border-primary transition-all" />
+                          <Input id="login-password" autoComplete="current-password" type={showLoginPass ? "text" : "password"} placeholder="••••••••" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} required className="bg-secondary/20 h-12 px-4 pr-12 rounded-xl border-border/50 focus-visible:ring-primary focus-visible:border-primary transition-all" />
                           <button type="button" onClick={() => setShowLoginPass(!showLoginPass)} aria-label={showLoginPass ? "Ocultar contraseña" : "Mostrar contraseña"} aria-pressed={showLoginPass} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-2 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                             {showLoginPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                           </button>
@@ -512,7 +503,7 @@ export default function Login() {
                   {/* ─── REGISTER TAB (no role selection) ─── */}
                   <TabsContent value="register" className="mt-0">
                     <form onSubmit={handleRegister} className="space-y-4">
-                      <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-4">
                         <div className="space-y-2">
                           <Label htmlFor="reg-name" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Nombre Completo</Label>
                           <Input id="reg-name" placeholder="Juan Pérez" value={regName} onChange={(e) => setRegName(e.target.value)} required className="bg-secondary/20 h-12 px-4 rounded-xl border-border/50 focus-visible:ring-primary transition-all" />
@@ -529,11 +520,12 @@ export default function Login() {
                           <Input id="reg-email" type="email" placeholder="correo@ejemplo.com" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} required className="bg-secondary/20 h-12 pl-12 pr-4 rounded-xl border-border/50 focus-visible:ring-primary transition-all" />
                         </div>
                       </div>
-                      <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-4">
                         <div className="space-y-2">
                           <Label htmlFor="reg-password" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Contraseña</Label>
+                          <p className="text-xs text-muted-foreground" id="help-reg-password">8 a 128 caracteres, con letras y números.</p>
                           <div className="relative">
-                            <Input id="reg-password" type={showRegPass ? "text" : "password"} placeholder="Mín. 6 caracteres" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} required className="bg-secondary/20 h-12 px-4 pr-12 rounded-xl border-border/50 focus-visible:ring-primary transition-all" />
+                            <Input id="reg-password" autoComplete="new-password" minLength={8} maxLength={128} aria-describedby="help-reg-password" type={showRegPass ? "text" : "password"} placeholder="Mín. 8 caracteres" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} required className="bg-secondary/20 h-12 px-4 pr-12 rounded-xl border-border/50 focus-visible:ring-primary transition-all" />
                             <button type="button" onClick={() => setShowRegPass(!showRegPass)} aria-label={showRegPass ? "Ocultar contraseña" : "Mostrar contraseña"} aria-pressed={showRegPass} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-2 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                               {showRegPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                             </button>
@@ -541,7 +533,7 @@ export default function Login() {
                         </div>
                         <div className="space-y-2">
                           <Label htmlFor="reg-confirm" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Confirmar</Label>
-                          <Input id="reg-confirm" type="password" placeholder="Repetir" value={regConfirmPassword} onChange={(e) => setRegConfirmPassword(e.target.value)} required className="bg-secondary/20 h-12 px-4 rounded-xl border-border/50 focus-visible:ring-primary transition-all" />
+                          <Input id="reg-confirm" autoComplete="new-password" type="password" placeholder="Repetir" value={regConfirmPassword} onChange={(e) => setRegConfirmPassword(e.target.value)} required className="bg-secondary/20 h-12 px-4 rounded-xl border-border/50 focus-visible:ring-primary transition-all" />
                         </div>
                       </div>
                       <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer">
@@ -552,10 +544,10 @@ export default function Login() {
                           className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
                         />
                         <span>
-                          Acepto los <a href="/privacy" target="_blank" rel="noreferrer" className="text-primary underline underline-offset-2">términos y la política de privacidad</a>.
+                          Acepto los <a href="/privacy" target="_blank" rel="noreferrer" className="text-primary-ink underline underline-offset-2">términos y la política de privacidad</a>.
                         </span>
                       </label>
-                      <p className="text-xs text-muted-foreground/60 text-center">Tu cuenta se creará como <strong className="text-primary">Viajero</strong>. Después podrás cambiar tu rol desde la configuración de tu perfil.</p>
+                      <p className="text-xs text-muted-foreground text-center">Tu cuenta se creará como <strong className="text-primary">Viajero</strong>. Después podrás cambiar tu rol desde la configuración de tu perfil.</p>
                       <Button className="w-full h-12 bg-primary text-primary-foreground hover:bg-primary/90 font-bold rounded-xl mt-2 text-md group" type="submit" disabled={isSubmitting || loading}>
                         {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Creando cuenta...</> : <>Crear mi cuenta <ArrowRight className="ml-2 h-4 w-4 group-hover:translate-x-1 transition-transform" /></>}
                       </Button>
@@ -568,16 +560,16 @@ export default function Login() {
             {/* ═══════════════ FORGOT PASSWORD FLOW ═══════════════ */}
             {viewMode === "forgot" && (
               <motion.div key="forgot" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.3 }}>
-                <button onClick={() => { clearMessage(); setViewMode("auth"); setForgotStep("email"); setResetToken(""); }} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-8">
+                <button onClick={() => { clearMessage(); setViewMode("auth"); setForgotStep("email"); setResetToken(""); }} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-5">
                   <ArrowLeft className="h-4 w-4" /> Volver a inicio de sesión
                 </button>
 
                 {/* Step indicator */}
-                <div className="flex items-center gap-2 mb-8">
+                <div className="flex items-center gap-2 mb-5">
                   {["email", "token", "newPassword"].map((step, i) => (
                     <div key={step} className="flex items-center gap-2">
                       <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${forgotStep === step ? "bg-primary text-black scale-110" :
-                        ["email", "token", "newPassword"].indexOf(forgotStep) > i ? "bg-green-500/20 text-green-400 border border-green-500/30" :
+                        ["email", "token", "newPassword"].indexOf(forgotStep) > i ? "bg-green-500/20 text-foreground border border-green-500/30" :
                           "bg-secondary/50 text-muted-foreground border border-border/50"
                         }`}>
                         {["email", "token", "newPassword"].indexOf(forgotStep) > i ? <Check className="h-3.5 w-3.5" /> : i + 1}
@@ -640,8 +632,9 @@ export default function Login() {
                   <form onSubmit={handleResetPassword} className="space-y-4">
                     <div className="space-y-2">
                       <Label htmlFor="new-password" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Nueva Contraseña</Label>
+                          <p className="text-xs text-muted-foreground" id="help-new-password">8 a 128 caracteres, con letras y números.</p>
                       <div className="relative">
-                        <Input id="new-password" type={showNewPass ? "text" : "password"} placeholder="Mín. 6 caracteres" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required className="bg-secondary/20 h-12 px-4 pr-12 rounded-xl border-border/50 focus-visible:ring-primary transition-all" />
+                        <Input id="new-password" autoComplete="new-password" minLength={8} maxLength={128} aria-describedby="help-new-password" type={showNewPass ? "text" : "password"} placeholder="Mín. 8 caracteres" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required className="bg-secondary/20 h-12 px-4 pr-12 rounded-xl border-border/50 focus-visible:ring-primary transition-all" />
                         <button type="button" onClick={() => setShowNewPass(!showNewPass)} aria-label={showNewPass ? "Ocultar contraseña" : "Mostrar contraseña"} aria-pressed={showNewPass} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-2 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                           {showNewPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                         </button>
@@ -659,7 +652,7 @@ export default function Login() {
               </motion.div>
             )}
           </AnimatePresence>
-        </motion.div>
+        </div>
       </div>
     </main>
   );

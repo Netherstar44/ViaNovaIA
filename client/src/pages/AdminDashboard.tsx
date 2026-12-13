@@ -99,7 +99,6 @@ export default function AdminDashboard() {
                 <div key={i} className="flex justify-between items-start p-4 bg-secondary/20 rounded-lg border border-border/40">
                   <div>
                     <p className="font-medium text-sm text-foreground">{log.event}</p>
-                    <p className="text-xs text-muted-foreground mt-1">Usuario: {log.username}</p>
                   </div>
                   <span className="text-xs text-muted-foreground">{new Date(log.timestamp).toLocaleString()}</span>
                 </div>
