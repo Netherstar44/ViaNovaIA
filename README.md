@@ -23,7 +23,7 @@ Plataforma full-stack de turismo y comercio local para Colombia. ViaNovaIA conec
 
 El repositorio contiene una SPA React, una API Express ejecutable en Node.js o Cloudflare Workers, una base de datos PostgreSQL (Neon), una app Android empaquetada con Capacitor y un prototipo móvil independiente en Expo.
 
-> Estado del documento: describe la implementación real del repositorio al **7 de noviembre de 2026**. Las limitaciones y brechas conocidas se indican explícitamente para que no se confundan con funcionalidad terminada.
+> Revisión web local del 13 de diciembre de 2026. Los resultados corresponden al código del repositorio. El despliegue, las integraciones externas y Android requieren verificación independiente.
 
 > **Resumen de estado:** MVP funcional y desplegado. La web/PWA, la API, el login local y con Google, el marketplace, las reservas, el taxi, el social y la capa SEO están operativos. Pagos PSE, offline de escrituras y publicación en tiendas siguen siendo prototipo o trabajo pendiente.
 
@@ -33,7 +33,7 @@ El repositorio contiene una SPA React, una API Express ejecutable en Node.js o C
 
 | Control | Dónde vive | Qué garantiza |
 | --- | --- | --- |
-| Regresión de seguridad | `tests/security.test.ts` | 54 pruebas: auth, roles, IDOR, validación, cabeceras, rate limit, tiempo y despliegue. |
+| Regresión de seguridad | `tests/security.test.ts` | Cobertura de auth, roles, IDOR, validación, cabeceras, rate limit, tiempo y despliegue. |
 | Auditoría de dependencias | `.github/workflows/security.yml` | `npm audit --omit=dev --audit-level=high` bloquea altas y críticas. |
 | Cabeceras HTTP | `client/public/_headers` | `nosniff`, `DENY` en frames, HSTS, `Referrer-Policy`, `Permissions-Policy`. |
 | Secretos | `.env` (ignorado) + `.env.example` | Ningún secreto se versiona; CI usa valores dummy. |
@@ -52,7 +52,7 @@ El repositorio contiene una SPA React, una API Express ejecutable en Node.js o C
 
 ### Cambios recientes (7 de noviembre de 2026)
 
-- **Arranque en frío:** `ProductModal` se carga bajo demanda; `/explore` bajó de ~197 KB a 7,1 KB y las pestañas del dock se precargan durante el splash.
+- **Arranque en frío:** `ProductModal` se carga bajo demanda; `/explore` bajó de ~197 KB a 7,1 KB y en esa versión se precargaban las pestañas del dock.
 - **Android:** las barras de estado y navegación usan el `--bg` del tema activo y el navbar perdió el borde interior que dividía la parte superior.
 - **Recursos:** fuentes Inter/Poppins locales, hero AVIF/WebP y montaje diferido del mapa.
 - **Release:** APK debug `ViaNovaIA.apk` (25.707.514 bytes, MD5 `e6d21c0f1d3b213f92de0dc5499a5cd2`) publicado como asset; ver [`docs/RELEASES.md`](./docs/RELEASES.md).
@@ -122,13 +122,13 @@ Corte: **7 de noviembre de 2026**. Escala usada: **Operativo** = flujo principal
 | Reservas | Operativo con límites | Slots, bloqueo temporal de 5 minutos y solicitud al proveedor. La confirmación PSE es simulada. |
 | Taxi | Operativo con límites | Ciclo completo de viaje, disponibilidad, ganancias y retiros. No hay integración con pagos ni centrales de despacho reales. |
 | Social | Operativo | Feed, likes, comentarios, follow, bloqueos, reportes y mensajería privada. |
-| Asistente IA | Operativo con dependencia externa | Groq aporta el modelo; si falta cuota o clave, el chat no responde. |
+| Asistente IA | Operativo con dependencia externa | Groq aporta el modelo. El servidor dispone de respuestas locales de respaldo. |
 | Admin y analíticas | Operativo | Métricas por rol, supervisión de cuentas y moderación básica. |
 | SEO técnico | Operativo; verificación manual pendiente | HTML prerenderizado, JSON-LD, canonical único, `sitemap.xml`, `robots.txt`, `llms.txt` y envío IndexNow. Falta pulsar “Verificar” en Google Search Console y Bing Webmaster Tools. |
 | Offline | Parcial | El service worker cachea el shell y assets; las APIs y las escrituras siguen requiriendo red. |
 | Android | Prototipo | APK debug compilado y publicado como asset de GitHub Releases. Sin firma de producción ni publicación en Play Store. |
 | Expo | Prototipo separado | App de validación en `mobile/`; no se empaqueta con Capacitor. |
-| Calidad | Cobertura inicial | `tsc` sin errores y 54 pruebas automatizadas. No hay suite E2E continua ni pruebas de carga. |
+| Calidad | Cobertura inicial | `tsc` sin errores y 119 pruebas automatizadas. No hay suite E2E continua ni pruebas de carga. |
 | Operación | MVP | Logs de plataforma, healthcheck y rate limiting. Sin APM, alertas ni SLA dedicado. |
 
 **Lectura correcta:** esto es un MVP avanzado, no un producto transaccional cerrado. Antes de operar con dinero real o tráfico alto hay que resolver pagos, offline de escrituras, observabilidad y autoridad de dominio.
@@ -148,7 +148,7 @@ Corte: **7 de noviembre de 2026**. Escala usada: **Operativo** = flujo principal
 - **Framer Motion**, **Recharts**, **Lucide React**
 - **i18next / react-i18next** (`es`, `en`, `fr`, `pt`, `zh`)
 - **next-themes** (`light`, `dark`, `sunset`, `ocean`, `forest`)
-- **MapLibre GL JS** y **Leaflet** para mapas
+- **MapLibre GL JS** para mapas
 - **Three.js / react-three-fiber** para escenas y visor 3D/VR
 
 ### Backend
@@ -318,11 +318,29 @@ sequenceDiagram
 
 ## Diseño y experiencia
 
+### Recorrido web
+
+1. En `/`, usa **Buscar** o Enter para saltar a los resultados. La búsqueda admite palabras repartidas entre el nombre y la descripción e ignora acentos. Los controles de la portada cambian la fotografía de forma manual.
+2. Filtra por categoría, precio o distancia. Si se deniega la ubicación, se retira el filtro de distancia y se muestra un aviso. **Ver mapa** abre el mapa bajo demanda. La lista muestra hasta 12 lugares por lote y conserva los filtros al volver del detalle.
+3. En `/explore`, busca productos por nombre, descripción, categoría o proveedor. **Cargar más** amplía la búsqueda local en lotes de hasta 50. Cada tarjeta se puede abrir con teclado.
+4. En `/login` están el acceso, registro, recuperación y los métodos opcionales. La disponibilidad del acceso facial depende de la configuración del servidor. Consulta [Verificación de identidad](#verificación-de-identidad-y-captura-esférica).
+
+### Rendimiento de la primera visita
+
+Medición de laboratorio en Chrome local con el build de producción, sin caché ni service worker, y seis registros de prueba interceptados por ruta. Se sumó `decodedBodySize` de los recursos JavaScript antes de interactuar. Los números describen bytes descomprimidos. La latencia de la API y los tiempos de un teléfono físico quedan fuera de esta medición.
+
+| Ruta | Base 3a4292d | Revisión web |
+|---|---:|---:|
+| Inicio | 3,32 MB | 0,99 MB |
+| Explorar | 2,09 MB | 0,92 MB |
+
+Para repetir la comprobación con tu catálogo, ejecuta `npm run build`, sirve `dist/public` y abre DevTools con la caché desactivada. En Red, compara el tamaño de recursos JS antes y después de pulsar **Ver mapa**. El bloque de MapLibre solo debe aparecer tras solicitarlo. La aplicación usa desplazamiento nativo y carga las pantallas al navegarlas.
+
 ### Sistema visual
 
 - **Marca:** acento amarillo `#ffbf00`, fondos cálidos (`#f5f4f0` en claro, `#0b0b0c` en oscuro) y superficies blancas con bordes suaves.
 - **Tipografía:** Inter para texto y Poppins para títulos, definidas como tokens en `client/src/index.css`.
-- **Tokens semánticos:** color, radio, sombra, tipografía y estados (`success`, `warning`, `info`, `destructive`) se declaran en CSS y se consumen vía Tailwind/shadcn. No hay colores hardcodeados en cada página.
+- **Tokens semánticos:** color, radio, sombra, tipografía y estados (`success`, `warning`, `info`, `destructive`) se declaran en CSS y se consumen vía Tailwind/shadcn. Las superficies principales usan los colores del tema activo.
 - **Temas:** `next-themes` con cinco variantes: `light` (por defecto), `dark`, `sunset`, `ocean` y `forest`. El tema se guarda en `localStorage` y se aplica como clase en `<html>`.
 - **Componentes:** Radix UI + shadcn/ui en `client/src/components/ui`; patrones de tarjeta, diálogo, tabs, formularios y navegación reutilizables.
 
@@ -358,7 +376,7 @@ sequenceDiagram
 
 - No hay Storybook ni pruebas de regresión visual.
 - La cobertura de temas es funcional, pero no todos los componentes han sido revisados en las cinco variantes.
-- El modal de producto (~201 KB) y los chunks de mapas/3D (`map-style` ~1,1 MB, Three ~720 KB) siguen siendo grandes; el modal y las rutas ya son lazy, pero esos recursos pesan cuando se cargan.
+- El modal de producto y los chunks de mapas/3D (`use-vector-map-style` ~1,11 MB y `three.module` ~589 KB) siguen siendo grandes; el modal y las rutas ya son lazy, pero esos recursos pesan cuando se cargan.
 
 ---
 
@@ -458,11 +476,11 @@ ViaNovaIA/
 
 ### Rutas SPA registradas
 
-`/`, `/login`, `/select-role`, `/settings`, `/my-products`, `/notifications`, `/dashboard`, `/admin`, `/taxi-dashboard`, `/taxi/ride/:id`, `/taxi/earnings`, `/request-ride`, `/ride-history`, `/social`, `/messages`, `/u/:username`, `/privacy`, `/products`, `/explore`, `/planificador-viajes-ia`, `/viajes-colombia`, `/que-hacer-en-neiva`, `/comparar-trivago-airbnb`.
+`/`, `/login`, `/select-role`, `/settings`, `/payments`, `/provider-dashboard`, `/my-products`, `/notifications`, `/dashboard`, `/admin`, `/taxi-dashboard`, `/taxi/ride/:id`, `/taxi/earnings`, `/request-ride`, `/ride-history`, `/social`, `/messages`, `/u/:username`, `/privacy`, `/products`, `/explore`, `/planificador-viajes-ia`, `/viajes-colombia`, `/que-hacer-en-neiva`, `/comparar-trivago-airbnb`.
 
 Las cuatro últimas rutas se generan desde `seoPages` en `shared/seo-content.ts`; cada una tiene HTML prerenderizado y entrada en `sitemap.xml`.
 
-> `ProviderDashboard.tsx` existe, pero **no está registrado** en `client/src/App.tsx`. `MyProducts.tsx` tiene ruta `/my-products`, aunque el Navbar enlaza "Mis Productos" a `/products` (ProductManager). Ver [Limitaciones conocidas](#limitaciones-conocidas).
+El menú de proveedores distingue **Mi negocio** (`/provider-dashboard`), **Mis servicios** (`/my-products`) y **Mis productos** (`/products`). El acceso depende del rol activo.
 
 ---
 
@@ -555,12 +573,12 @@ Las respuestas 429 incluyen `Retry-After` y cabeceras `RateLimit`.
 
 ## Mapas y geolocalización
 
-- **MapLibre GL JS** usa un estilo raster de OpenStreetMap definido en `client/src/lib/map-style.ts`:
+- **MapLibre GL JS** carga OpenFreeMap y recurre al estilo raster de OpenStreetMap definido en `client/src/lib/map-style.ts`:
   - Tiles: `https://tile.openstreetmap.org/{z}/{x}/{y}.png`
   - Atribución obligatoria a OpenStreetMap.
   - **No requiere API key ni token de Mapbox.**
   - `client/src/lib/maplibre-worker.ts` importa el worker con `?url`; Vite lo emite como asset hasheado. No elimines ese import o MapLibre fallará con `Worker failed to load`.
-- **Leaflet** se usa en `RequestRide.tsx` y `RideDetail.tsx`, también con tiles de OpenStreetMap.
+- Los mapas de taxi usan el componente compartido `RouteMap` con MapLibre.
 - **Nominatim** se usa para geocodificar direcciones y **OSRM** para calcular rutas; ambos son servicios públicos con políticas de uso. Para producción de alto tráfico conviene un proveedor con SLA o un proxy propio.
 - Si falla la geolocalización, la ruta o las coordenadas, la app ofrece abrir Google Maps como fallback.
 - La CSP permite `img-src https:` y `connect-src https:` para tiles y APIs externas.
@@ -925,12 +943,14 @@ cd android && ./gradlew assembleDebug --console=plain
 
 ### Controles automatizados
 
-| Control | Comando | Resultado (7 nov 2026) | Alcance |
+| Control | Comando | Resultado local (13 dic 2026) | Alcance |
 |---|---|---|---|
-| Tipos | `npm run check` | 0 errores | Todo el proyecto TypeScript. |
-| Pruebas | `npm test` | 54/54 | Seguridad, utilidades de panorama, tiempo y configuración de despliegue. |
+| Tipos | `npm run check` | 0 errores | Archivos incluidos por tsconfig, excepto pruebas y Worker. |
+| Pruebas | `npm test` | 119/119 | Seguridad, utilidades de panorama, tiempo y configuración de despliegue. |
 | Build | `npm run build` | Correcto | SPA, bundle de servidor, guías prerenderizadas y sitemap. |
 | Regresión Vercel | `tests/deploy-config.test.ts` | Correcto | Impide rewrites `/api` con extensión bajo `cleanUrls`. |
+
+La auditoría local con `npm audit --omit=dev --audit-level=high` conserva cinco avisos moderados transitivos de ExcelJS. Se fijó `unzipper` en 0.12.5 porque el rango original de ExcelJS no incluye la corrección.
 
 No hay porcentaje de cobertura de código ni suite E2E continua en CI. Las pruebas actuales cubren helpers de seguridad y la configuración de despliegue, no todos los flujos de negocio.
 
@@ -962,7 +982,7 @@ No hay porcentaje de cobertura de código ni suite E2E continua en CI. Las prueb
 - Revisa la consola: errores CSP de `img-src` o `connect-src`, o bloqueo por extensión.
 - OpenStreetMap puede devolver 403/429 por uso intensivo; prueba otra red o espera.
 - No hace falta API key. Si configuraste una clave de Mapbox, no se usa en `map-style.ts`.
-- En `RequestRide`/`RideDetail`, confirma que Leaflet cargó su CSS y que las coordenadas son válidas.
+- En `RequestRide`/`RideDetail`, confirma que MapLibre cargó su CSS y que las coordenadas son válidas.
 - Si el fallback a Google Maps funciona, el problema está en tiles/OSRM, no en la geolocalización.
 
 ### Pantalla oscura o tema incorrecto
@@ -971,7 +991,7 @@ No hay porcentaje de cobertura de código ni suite E2E continua en CI. Las prueb
 - Cambia el tema desde el Navbar (Sol/Luna) o limpia `localStorage` y recarga.
 - El tema por defecto es `light`; `enableSystem` está desactivado.
 - Si solo el Navbar cambia, revisa que el logo del tema exista en `client/src/assets`.
-- Un fondo negro en un contenedor de mapa puede ser el tema oscuro o el placeholder de Leaflet mientras carga.
+- Un fondo negro en un contenedor de mapa puede ser el tema oscuro o el placeholder de MapLibre mientras carga.
 
 ### 401 persistente o sesión que no se mantiene
 
@@ -995,15 +1015,14 @@ No hay porcentaje de cobertura de código ni suite E2E continua en CI. Las prueb
 - Revisa si hay un proxy que comparte IP entre usuarios.
 - Configura Upstash para límites distribuidos en Workers.
 
-### Registro rechazado aunque la UI indique 6 caracteres
+### Registro o restablecimiento rechazado
 
-- El cliente valida mínimo 6, pero el servidor exige **8+ con letras y números** y bloquea contraseñas comunes.
-- Usa una contraseña que cumpla la política del servidor.
+Usa entre 8 y 128 caracteres, con letras y números. El servidor rechaza contraseñas comunes y las que incluyen el nombre de usuario.
 
 ### Notificaciones vacías o error al marcarlas como leídas
 
 - La UI llama a `GET /api/notifications` y `PATCH /api/notifications/:id/read`; ambas rutas existen en `server/routes/index.ts`.
-- La campana del Navbar solo consulta para usuarios autenticados con rol distinto de `traveler`; la página `/notifications` funciona para cualquier usuario autenticado.
+- La campana y la bandeja están disponibles para cualquier cuenta autenticada.
 - Si la lista está vacía, revisa que existan filas en `notifications` para el username y el rol activo.
 - Un `404` al marcar como leída suele significar que la notificación pertenece a otro usuario.
 
@@ -1075,19 +1094,14 @@ No adjuntes secretos, tokens, contraseñas ni datos personales en capturas o iss
 
 Estas brechas están presentes en el código y deben considerarse al planificar QA o producción:
 
-- **Notificaciones:** las rutas `GET /api/notifications` y `PATCH /api/notifications/:id/read` existen; la campana del Navbar solo consulta para roles proveedor distintos de viajero, aunque la página `/notifications` funciona para cualquier usuario autenticado.
-- **ProviderDashboard:** componente completo sin ruta en `App.tsx`; no es accesible por URL.
-- **MyProducts vs ProductManager:** `/my-products` existe, pero el Navbar lleva a `/products`; hay dos experiencias de gestión con contratos distintos.
 - **Social:** el router activo vive en `server/routes/social.routes.ts`; el feed se obtiene con `GET /api/social/posts` (no existe `/api/social/feed`).
 - **Pagos PSE simulados:** la confirmación de reservas no cobra realmente; Stripe es opcional y su webhook crea órdenes sin reservar stock atómicamente.
 - **Offline de escrituras:** el service worker cachea shell y assets, pero no encola reservas, órdenes, mensajes, publicaciones ni solicitudes de taxi. Sin red, esas acciones fallan.
 - **Datos privados offline:** no se cachean respuestas de `/api/`; el catálogo visible sin conexión se limita a lo que ya esté en memoria o en el shell.
 - **Mapas:** OSM/Nominatim/OSRM son servicios públicos sin SLA; no aptos para tráfico alto sin proxy o proveedor dedicado.
-- **Chunks pesados:** las rutas son lazy, pero `map-style` (~1,1 MB), Three (~720 KB), `Dashboard` (~473 KB) y `model-viewer` (~426 KB) elevan el costo cuando se cargan. Leaflet se importa al montar el mapa.
+- **Chunks pesados.** MapLibre y Three.js todavía requieren descargas grandes al abrir las vistas correspondientes.
 - **SEO:** la parte técnica está completa, pero la verificación en Search Console/Bing, el envío del sitemap y la indexación siguen siendo pasos manuales. Los dominios actuales son subdominios compartidos, no un dominio propio.
 - **i18n parcial:** existen cinco idiomas, pero no todas las cadenas están traducidas.
-- **Datos mock:** `RideHistory` inserta reservas de ejemplo para viajeros; no son datos reales.
-- **Analytics admin:** el endpoint ya no devuelve usernames, pero la UI todavía intenta mostrar `log.username`.
 - **Operación:** sin APM, alertas, SLA ni suite E2E continua. Los logs son los de la plataforma.
 - **Móvil:** hay APK debug distribuido como release, pero no tiene firma de producción ni publicación en tiendas, y el arranque en frío no se ha validado en hardware físico desde este entorno.
 
@@ -1133,7 +1147,7 @@ Criterio de salida: reserva, mensaje y publicación creados sin red se sincroniz
 | Dominio propio + redirecciones 301 | Alta | `vianova.co` (o similar) canónico, Search Console verificado y sitemap enviado. |
 | Notificaciones push de punta a punta | Media | Evento de reserva/mensaje genera push y deep link verificable. |
 | APK firmado y beta en Play Store | Media | Build firmado, política de privacidad y pruebas en dispositivos reales. |
-| Rendimiento | Media | Dividir los chunks de mapas/3D, cargar Leaflet solo al abrir el mapa y medir LCP/CLS con PageSpeed. |
+| Rendimiento | Media | Medir LCP y CLS en dispositivos reales y con PageSpeed. El mapa de la portada ya se carga bajo demanda. |
 | Observabilidad | Media | Errores, latencia y embudo de reservas con alertas. |
 | Suite E2E en CI | Media | Flujos críticos en cada PR: login, reserva, orden, taxi y social. |
 | Contenido SEO | Continua | 12 guías del plan de 90 días con datos reales y enlaces internos. |
@@ -1175,7 +1189,8 @@ ViaNovaIA aspira a ser el **sistema operativo de viajes locales de Colombia**: u
 - **Honestidad:** no prometer disponibilidad instantánea, cobertura nacional ni posiciones SEO que el producto aún no puede sostener.
 
 **Lo que no es:** no es una OTA con confirmación instantánea, no es un motor de reservas global y no sustituye la operación real de los proveedores. Es una capa de planificación, descubrimiento y coordinación.
-# Verificación de identidad y captura esférica
+
+## Verificación de identidad y captura esférica
 
 La integración facial de desarrollo, sus límites y requisitos están en [docs/identity-verification.md](docs/identity-verification.md). No hay umbral de reconocimiento habilitado sin calibración ni cambios automáticos de producción.
 
