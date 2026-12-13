@@ -5,10 +5,14 @@ import { calibrationGate } from "./calibration.js";
 import { identityStore, type IdentityRecord, type IdentityStore } from "./store.js";
 
 export function identityError(message: string, status = 400) { return Object.assign(new Error(message), { status }); }
+export function consentReady() {
+  return process.env.NODE_ENV !== "production" || process.env.FACE_CONSENT_LEGAL_APPROVED === "true";
+}
 function threshold(): number {
   const gate = calibrationGate();
   // `development` is a local-only override and never becomes `ready`.
   if ((!gate.ready && !gate.development) || gate.threshold === null) throw identityError("La verificación facial requiere calibración aprobada. Solicita revisión manual.", 503);
+  if (!consentReady()) throw identityError("El consentimiento está pendiente de revisión.", 503);
   return gate.threshold;
 }
 function ttl(): number {
@@ -22,7 +26,7 @@ function pilotThreshold(): number {
 }
 function pilotRetentionDays(): number {
   const raw = Number(process.env.FACE_PILOT_RETENTION_DAYS ?? 7);
-  return Math.max(1, Math.min(30, Number.isFinite(raw) ? raw : 7));
+  return Math.max(1, Math.min(7, Number.isFinite(raw) ? raw : 7));
 }
 /** Calidad legible para la persona; nunca vectores ni fotogramas. */
 export function pilotQualityReport(sample: FaceSample) {
@@ -53,8 +57,14 @@ export class IdentityService {
       await this.save(subject, r, subject, "retention", "deleted");
       r.revision++;
     }
+    if (r.pilotChallenge && r.pilotChallenge.expires <= this.now()) {
+      delete r.pilotChallenge;
+      await this.save(subject, r, subject, "pilot-challenge-retention", "deleted");
+      r.revision++;
+    }
     if (r.pilotTemplateExpires && r.pilotTemplateExpires <= this.now() && (r.pilotTemplate || r.pilotChallenge)) {
       delete r.pilotTemplate; delete r.pilotChallenge; delete r.pilotModel; delete r.pilotTemplateExpires;
+      delete r.pilotLastAt; delete r.pilotLastDistance; delete r.pilotLastQuality;
       await this.save(subject, r, subject, "pilot-retention", "deleted");
       r.revision++;
     }
@@ -76,7 +86,7 @@ export class IdentityService {
   }
   async consent(subject: string) {
     const r = await this.read(subject);
-    if (!r.consentAt || r.revoked) { r.consentAt = this.now(); r.consentVersion = CONSENT_VERSION; r.revoked = false; }
+    if (!r.consentAt || r.revoked || r.consentVersion !== CONSENT_VERSION) { r.consentAt = this.now(); r.consentVersion = CONSENT_VERSION; r.revoked = false; }
     await this.save(subject, r, subject, "consent");
   }
   async revoke(subject: string) {
@@ -110,7 +120,7 @@ export class IdentityService {
   faceLoginStatus(record: IdentityRecord) {
     const gate = calibrationGate();
     return {
-      ready: (gate.ready || gate.development) && gate.threshold !== null && this.engine.available !== false,
+      ready: consentReady() && (gate.ready || gate.development) && gate.threshold !== null && this.engine.available !== false,
       enrolled: !!record.template && !record.revoked && !!record.consentAt
         && record.consentVersion === CONSENT_VERSION && record.model === this.engine.model
         && (record.templateExpires ?? 0) > this.now(),
@@ -237,6 +247,9 @@ export class IdentityService {
     if (!r.pilotConsentAt || r.pilotConsentVersion !== PILOT_CONSENT_VERSION || !c || c.id !== id || c.expires <= this.now()) {
       throw identityError("Reto vencido o utilizado. Solicita uno nuevo.", 409);
     }
+    if (c.purpose === "verify" && (!r.pilotTemplate || r.pilotModel !== this.engine.model || (r.pilotTemplateExpires ?? 0) <= this.now())) {
+      throw identityError("Muestra vencida. Vuelve a registrar tu rostro.", 409);
+    }
     if (this.now() - c.issued < 300) throw identityError("Espera a completar el movimiento indicado.");
     let score = 0;
     let qualityReport: ReturnType<typeof pilotQualityReport> | undefined;
@@ -248,7 +261,7 @@ export class IdentityService {
       if (!actionMatches(c.actions[c.step], sample)) throw identityError("No se detectó el movimiento solicitado. Reinicia la prueba.");
       if (!c.baseline) c.baseline = sample.descriptor;
       const limit = pilotThreshold();
-      score = distance(c.purpose === "enroll" ? c.baseline : (r.pilotTemplate ?? c.baseline), sample.descriptor);
+      score = distance(c.purpose === "enroll" ? c.baseline : r.pilotTemplate!, sample.descriptor);
       if (distance(c.baseline, sample.descriptor) > limit) throw identityError("Los fotogramas no parecen de la misma persona.");
       const rejected = score > limit;
       c.step++;
@@ -310,7 +323,7 @@ export class IdentityService {
   async frame(subject: string, id: string, image: Buffer) {
     const limit = threshold();
     const r = await this.read(subject); const c = r.challenge;
-    if (!r.consentAt || r.revoked || !c || c.id !== id || c.expires <= this.now()) throw identityError("Reto vencido o utilizado. Solicita uno nuevo.", 409);
+    if (!r.consentAt || r.revoked || r.consentVersion !== CONSENT_VERSION || !c || c.id !== id || c.expires <= this.now()) throw identityError("Reto vencido o utilizado. Solicita uno nuevo.", 409);
     if (this.now() - c.issued < 300) throw identityError("Espera a completar el movimiento indicado.");
     let score: number | undefined;
     try {

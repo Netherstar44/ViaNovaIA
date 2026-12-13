@@ -6,7 +6,7 @@ import { faceLoginIpLimiter, faceLoginLimiter } from "../rate-limits.js";
 import { CONSENT_VERSION, PILOT_CONSENT_VERSION } from "../../shared/identity.js";
 import { FACE_MODEL, type FaceEngine } from "./policy.js";
 import { calibrationGate } from "./calibration.js";
-import { IdentityService, identityError } from "./service.js";
+import { IdentityService, identityError, consentReady } from "./service.js";
 import { pilotAccess, type PilotInvite } from "./pilot-access.js";
 
 let nodeEngine: FaceEngine | undefined;
@@ -187,7 +187,10 @@ export function registerIdentityRoutes(app: Express, service = identities, acces
     const r = await service.read(req.user.username);
     const manualReady = /^[a-f\d]{64}$/i.test(process.env.BIOMETRIC_ENCRYPTION_KEY ?? '');
     const calibration = calibrationGate();
-    const consentReady = process.env.NODE_ENV !== 'production' || process.env.FACE_CONSENT_LEGAL_APPROVED === 'true';
+    const reason = !manualReady ? "Falta configurar el cifrado del servidor."
+      : service.engine.available === false ? "El servidor actual no tiene motor facial."
+      : !consentReady() ? "Falta revisar la autorización biométrica."
+      : calibration.ready || calibration.development ? null : calibration.reason;
     const invite = await access.get(req.user.username).catch(() => null);
     const pilot = await service.pilotStatus(req.user.username).catch(() => null);
     return {
@@ -197,13 +200,13 @@ export function registerIdentityRoutes(app: Express, service = identities, acces
       pendingApproval: !!r.template && !r.approvedName,
       manualRequested: !!r.manualRequested,
       manualReady,
-      faceReady: manualReady && (calibration.ready || calibration.development) && consentReady && service.engine.available !== false,
+      faceReady: !reason && (calibration.ready || calibration.development),
       // El cliente necesita saber si esto es una prueba local o producción
       // aprobada. Nunca se envía el umbral ni el identificador de calibración.
       calibration: {
         ready: calibration.ready,
         development: calibration.development,
-        reason: calibration.ready || calibration.development ? null : calibration.reason,
+        reason,
       },
       faceLogin: service.faceLoginStatus(r),
       pilot: {
@@ -221,7 +224,7 @@ export function registerIdentityRoutes(app: Express, service = identities, acces
     };
   }));
   app.post("/api/identity/consent", accountLimit, route(async req => {
-    if (process.env.NODE_ENV === "production" && process.env.FACE_CONSENT_LEGAL_APPROVED !== "true") throw identityError("Consentimiento legal pendiente de revisión.", 503);
+    if (!consentReady()) throw identityError("Consentimiento legal pendiente de revisión.", 503);
     parse(input.consent, req.body); await service.consent(req.user.username); return { ok: true };
   }));
   app.delete("/api/identity/consent", route(async req => { await service.revoke(req.user.username); return { ok: true }; }));
@@ -241,7 +244,7 @@ export function registerIdentityRoutes(app: Express, service = identities, acces
     await service.pilotConsent(req.user.username, data.version);
     return { ok: true };
   }));
-  app.delete("/api/identity/pilot/consent", requirePilot, route(async req => {
+  app.delete("/api/identity/pilot/consent", accountLimit, route(async req => {
     await service.pilotRevoke(req.user.username);
     return { ok: true };
   }));

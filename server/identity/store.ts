@@ -27,6 +27,14 @@ export interface IdentityStore {
   get(subject: string): Promise<IdentityRecord>;
   save(subject: string, record: IdentityRecord, audit: IdentityAudit): Promise<void>;
 }
+export function nextPurge(record: IdentityRecord): Date | null {
+  const deadlines = [
+    record.templateExpires, record.challenge?.expires, record.loginChallenge?.expires,
+    record.pilotTemplateExpires, record.pilotChallenge?.expires,
+  ].filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+  return deadlines.length ? new Date(Math.min(...deadlines)) : null;
+}
+
 export const identityStore: IdentityStore = {
   async get(subject) {
     const result = await getDb().execute(sql`SELECT revision, sealed FROM identity_verifications WHERE username = ${subject}`);
@@ -37,11 +45,7 @@ export const identityStore: IdentityStore = {
     // One SQL statement: CAS state and audit are committed together. A raced
     // revocation cannot resurrect a template from an in-flight inference.
     const encrypted = seal({ ...record, revision: record.revision + 1 }, subject);
-    // Any pending challenge carries a descriptor in memory. The row must not
-    // outlive the last biometric deadline, including the facial-login reto.
-    const deadlines = [record.templateExpires, record.challenge?.expires, record.loginChallenge?.expires]
-      .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-    const purgeAfter = deadlines.length ? new Date(Math.min(...deadlines)) : null;
+    const purgeAfter = nextPurge(record);
     const result = await getDb().execute(sql`
       WITH saved AS (
         INSERT INTO identity_verifications (username, revision, sealed, valid_until, method, template_expires, purge_after)

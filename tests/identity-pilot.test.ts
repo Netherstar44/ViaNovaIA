@@ -113,3 +113,23 @@ test("el piloto exige consentimiento específico y la revocación elimina la mue
   assert.equal(status.consent, false);
   assert.equal(status.enrolled, false);
 });
+
+test("el calendario de borrado incluye retos y plantillas del piloto", async () => {
+  const { nextPurge } = await import("../server/identity/store.js");
+  const { service, records, advance } = harness();
+  await service.pilotConsent("ana", PILOT_CONSENT_VERSION);
+  await service.pilotChallenge("ana", "enroll");
+  const r = records.get("ana")!;
+  assert.equal(nextPurge(r)?.getTime(), r.pilotChallenge?.expires);
+  advance(91_000);
+  await service.read("ana");
+  assert.equal(records.get("ana")?.pilotChallenge, undefined);
+  await enroll(service, advance);
+  const saved = records.get("ana")!;
+  assert.equal(nextPurge(saved)?.getTime(), saved.pilotTemplateExpires);
+  advance(8 * 86400_000);
+  const expired = await service.read("ana");
+  assert.equal(expired.pilotTemplate, undefined);
+  assert.equal(expired.pilotLastDistance, undefined);
+  assert.equal(nextPurge(expired), null);
+});

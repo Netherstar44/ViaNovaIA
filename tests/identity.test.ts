@@ -149,3 +149,27 @@ test("motor real: carga modelos locales y rechaza JPEG sintético sin rostro", a
   await assert.rejects(new VladFaceEngine().analyze(image, false), process.versions.node.startsWith("22.") ? /un solo rostro/ : /Node 22/);
   image.fill(0); canvas.width = canvas.height = 1;
 });
+
+test("renovar una autorización antigua permite iniciar un reto con la versión vigente", async () => {
+  const h = harness();
+  await h.service.consent("driver");
+  h.records.get("driver")!.consentVersion = "anterior";
+  await assert.rejects(h.service.challenge("driver", "enroll"), /Autoriza/);
+  await h.service.consent("driver");
+  assert.equal((await h.service.challenge("driver", "enroll")).step, 0);
+});
+
+test("la producción sin revisión del consentimiento bloquea incluso credenciales previas", async () => {
+  const h = harness();
+  await h.service.consent("driver");
+  await h.complete("enroll");
+  const old = { NODE_ENV: process.env.NODE_ENV, FACE_CONSENT_LEGAL_APPROVED: process.env.FACE_CONSENT_LEGAL_APPROVED };
+  try {
+    process.env.NODE_ENV = "production";
+    delete process.env.FACE_CONSENT_LEGAL_APPROVED;
+    assert.equal(h.service.faceLoginStatus(await h.store.get("driver")).ready, false);
+    await assert.rejects(h.service.faceLoginChallenge("driver"), /consentimiento/i);
+  } finally {
+    for (const [k, v] of Object.entries(old)) v === undefined ? delete process.env[k] : process.env[k] = v;
+  }
+});
