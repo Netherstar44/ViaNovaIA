@@ -45,7 +45,7 @@ const FIELD_PLACEHOLDERS: Record<string, string> = {
 };
 
 export default function AccountSettings() {
-  const { user, switchActiveRole, addRole, removeRole, fetchRoles, logout } = useAuth();
+  const { user, loading, switchActiveRole, addRole, removeRole, fetchRoles, logout } = useAuth();
   const [_, setLocation] = useLocation();
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -90,9 +90,10 @@ export default function AccountSettings() {
   }, [user?.username, user?.role]);
 
   useEffect(() => {
-    if (!user) setLocation("/login");
-  }, [user, setLocation]);
+    if (!loading && !user) setLocation("/login");
+  }, [user, loading, setLocation]);
 
+  if (loading) return <p role="status" className="p-8 text-center">Comprobando tu sesión…</p>;
   if (!user) return null;
 
   const currentRoleData = ROLES.find((r) => r.value === user.role);
@@ -207,11 +208,11 @@ export default function AccountSettings() {
           <p className="text-muted-foreground mb-10">Administra tu perfil, cuentas y ajustes específicos.</p>
 
           <div className="mb-8">
-            <AccessSecurity />
+            <IdentityVerification key={user.username} />
           </div>
 
           <div className="mb-8">
-            <IdentityVerification />
+            <AccessSecurity />
           </div>
 
           {/* Message */}

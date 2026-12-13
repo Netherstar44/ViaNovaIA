@@ -33,10 +33,12 @@ export async function apiRequest(
   method: string,
   url: string,
   data?: unknown | undefined,
+  signal?: AbortSignal,
 ): Promise<Response> {
   const finalUrl = url.startsWith("http") ? url : `${getBaseUrl()}${url}`;
   const res = await fetch(finalUrl, {
     method,
+    signal,
     headers: await authHeaders(data !== undefined ? { "Content-Type": "application/json" } : {}),
     body: data !== undefined ? JSON.stringify(data) : undefined,
     credentials: "include",
