@@ -1,9 +1,9 @@
 import { sql } from "drizzle-orm";
 import { getDb } from "../storage.js";
 import { seal, unseal } from "./crypto.js";
-export type Challenge = { id: string; actions: string[]; step: number; expires: number; issued: number; baseline?: number[]; purpose: "enroll" | "verify" };
+export type Challenge = { id: string; actions: string[]; step: number; expires: number; issued: number; corrections?: number; baseline?: number[]; purpose: "enroll" | "verify" };
 /** Reto separado del flujo oficial: nunca escribe validUntil, method ni approvedName. */
-export type PilotChallenge = { id: string; actions: string[]; step: number; expires: number; issued: number; baseline?: number[]; purpose: "enroll" | "verify" };
+export type PilotChallenge = { id: string; actions: string[]; step: number; expires: number; issued: number; corrections?: number; baseline?: number[]; purpose: "enroll" | "verify" };
 /**
  * Reto de acceso facial. Es independiente del reto de verificación: nunca
  * escribe verifiedAt, validUntil ni method. Solo prueba que la persona que

@@ -10,7 +10,7 @@ import { PilotGuide } from "./PilotGuide";
 import { loadPoseDetector } from "./pilot-pose";
 import { FaceStep } from "./FaceStep";
 
-type Step = { id: string; action: string; step: number };
+type Step = { message?: string; id: string; action: string; step: number };
 type Quality = { facePixels: number; light: number; sharpness: number; yaw: number; roll: number };
 type PilotStep = {
   id?: string;
@@ -23,6 +23,7 @@ type PilotStep = {
   message?: string;
   done?: boolean;
   rejected?: boolean;
+  retry?: boolean;
 };
 type PilotStatus = {
   eligible: boolean;
@@ -200,7 +201,7 @@ export function IdentityVerification() {
     if (!pilotStep?.id) throw new Error("Solicita un reto nuevo para continuar.");
     try {
       const next: PilotStep = await (await apiRequest("POST", "/api/identity/pilot/frame", { id: pilotStep.id, jpeg: jpeg ?? captureJpeg() })).json();
-      setPilotMessage(next.message || "");
+      setPilotMessage(next.retry ? "" : next.message || "");
       if (next.done || next.rejected) {
         // Conserva el informe final (calidad/distancia) y cierra solo la cámara.
         stream.current?.getTracks().forEach(t => t.stop());
@@ -323,11 +324,11 @@ export function IdentityVerification() {
     <div hidden={!cameraOpen} className={pilotStep?.action ? "relative grid grid-cols-1 grid-rows-[auto_auto_auto] scroll-my-16" : undefined}>
     <video ref={video} muted autoPlay playsInline aria-label="Cámara para verificar tu rostro" hidden={!cameraOpen} className={pilotStep?.action ? "col-start-1 row-start-2 h-[min(46dvh,340px)] w-full -scale-x-100 rounded-2xl bg-black object-contain" : "max-h-64 w-full -scale-x-100 rounded-xl bg-black object-contain"} />
     {cameraOpen && pilotStep?.action && <PilotGuide key={pilotStep.id} video={video} position={pilotStep.step ?? 0}
-      action={pilotStep.action} busy={busy} capture={capturePilot} stop={stop} />}
+      retryHint={pilotStep.retry ? pilotStep.message : undefined} action={pilotStep.action} busy={busy} capture={capturePilot} stop={stop} />}
     </div>
     {cameraOpen && !step && !pilotStep?.action && <div className="space-y-2"><p className="text-sm text-muted-foreground">Esta vista previa permanece en tu dispositivo. El registro del rostro solo empieza después de guardar tu autorización y cuando el servicio esté disponible.</p><Button variant="outline" disabled={busy} onClick={stop}>Cerrar cámara</Button></div>}
     {cameraOpen && step && <FaceStep key={step.id} position={step.step} action={step.action} busy={busy}
-      guide={guide} capture={capture} stop={stop} />}
+      guide={step.message || guide} capture={capture} stop={stop} />}
     {!pilotStep?.action && <p role="status" aria-live="polite" className="text-sm break-words">{busy ? "Procesando en el servidor…" : message}</p>}
   </section>;
 }

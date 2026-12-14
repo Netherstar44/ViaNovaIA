@@ -1,3 +1,6 @@
+export class FaceInputError extends Error {}
+export class FrameQualityError extends FaceInputError {}
+
 export const FACE_MODEL = "face-api-1.7.15-recognition-v1-landmark68";
 export type FaceSample = {
   descriptor: number[];

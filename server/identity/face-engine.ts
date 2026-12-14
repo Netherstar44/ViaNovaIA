@@ -1,6 +1,6 @@
 import path from "node:path";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
-import { FACE_MODEL, type FaceEngine, type FaceSample } from "./policy.js";
+import { FaceInputError, FrameQualityError, FACE_MODEL, type FaceEngine, type FaceSample } from "./policy.js";
 
 // Static module specifier lets serverless file tracing include TFJS dependencies.
 let initialization: Promise<any> | undefined;
@@ -26,7 +26,7 @@ async function api() {
 }
 
 /** Expected rejection of an input image, not an engine/configuration failure. */
-export class FaceInputError extends Error {}
+export { FaceInputError };
 
 export class VladFaceEngine implements FaceEngine {
   readonly model = FACE_MODEL;
@@ -53,7 +53,7 @@ export class VladFaceEngine implements FaceEngine {
       const options = enrollment ? new face.SsdMobilenetv1Options({ minConfidence: 0.7, maxResults: 2 })
         : new face.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.65 });
       const faces = await face.detectAllFaces(tensor, options).withFaceLandmarks().withFaceDescriptors();
-      if (faces.length !== 1) throw new FaceInputError("Debe aparecer un solo rostro, completo y bien iluminado.");
+      if (faces.length !== 1) throw new FrameQualityError("Debe aparecer un solo rostro, completo y bien iluminado.");
       const result = faces[0];
       const points = result.landmarks.positions;
       const left = points[36], right = points[45], nose = points[30];

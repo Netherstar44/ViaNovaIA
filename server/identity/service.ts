@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { CONSENT_VERSION, PILOT_CONSENT_VERSION, type PilotIdentityStatus, type PublicIdentity } from "../../shared/identity.js";
-import { actionMatches, distance, isCurrent, quality, type FaceEngine, type FaceSample } from "./policy.js";
+import { FrameQualityError, actionMatches, distance, isCurrent, quality, type FaceEngine, type FaceSample } from "./policy.js";
 import { calibrationGate } from "./calibration.js";
 import { identityStore, type IdentityRecord, type IdentityStore } from "./store.js";
 
@@ -242,6 +242,16 @@ export class IdentityService {
     await this.save(subject, r, subject, "pilot-challenge", purpose);
     return { id: r.pilotChallenge.id, action: r.pilotChallenge.actions[0], step: 0, purpose, threshold: pilotThreshold() };
   }
+  // Una corrección conserva el paso y la caducidad, pero invalida el ID usado.
+  private async retryQuality(subject: string, r: IdentityRecord, key: "challenge" | "pilotChallenge", message: string) {
+    const c = r[key]!;
+    c.id = randomUUID();
+    c.issued = this.now();
+    c.corrections = (c.corrections ?? 0) + 1;
+    await this.save(subject, r, subject, key === "challenge" ? "challenge-step" : "pilot-challenge-step", "quality-retry");
+    return { done: false, retry: true, id: c.id, step: c.step, action: c.actions[c.step], message };
+  }
+
   async pilotFrame(subject: string, id: string, image: Buffer) {
     const r = await this.read(subject); const c = r.pilotChallenge;
     if (!r.pilotConsentAt || r.pilotConsentVersion !== PILOT_CONSENT_VERSION || !c || c.id !== id || c.expires <= this.now()) {
@@ -257,7 +267,7 @@ export class IdentityService {
       const sample = await this.engine.analyze(image, c.purpose === "enroll");
       qualityReport = pilotQualityReport(sample);
       const guide = quality(sample, c.actions[c.step]);
-      if (guide) throw identityError(guide);
+      if (guide) throw new FrameQualityError(guide);
       if (!actionMatches(c.actions[c.step], sample)) throw identityError("No se detectó el movimiento solicitado. Reinicia la prueba.");
       if (!c.baseline) c.baseline = sample.descriptor;
       const limit = pilotThreshold();
@@ -296,6 +306,12 @@ export class IdentityService {
       await this.save(subject, r, subject, "pilot-challenge-step", "passed", score);
       return { done: false, id: c.id, action: c.actions[c.step], step: c.step, ...report };
     } catch (error) {
+      if (error instanceof FrameQualityError) {
+        if ((c.corrections ?? 0) < 2 && c.expires > this.now()) {
+          return this.retryQuality(subject, r, "pilotChallenge", error.message);
+        }
+        error = identityError(error.message + " Inicia un reto nuevo.");
+      }
       delete r.pilotChallenge;
       await this.save(subject, r, subject, "pilot-verify", "rejected", score);
       if ((error as any).status) {
@@ -329,7 +345,7 @@ export class IdentityService {
     try {
       const sample = await this.engine.analyze(image, c.purpose === "enroll");
       const guide = quality(sample, c.actions[c.step]);
-      if (guide) throw identityError(guide);
+      if (guide) throw new FrameQualityError(guide);
       if (!actionMatches(c.actions[c.step], sample)) throw identityError("No se detectó el movimiento solicitado. Reinicia el reto.");
       if (!c.baseline) c.baseline = sample.descriptor;
       score = distance(r.template ?? c.baseline, sample.descriptor);
@@ -353,6 +369,12 @@ export class IdentityService {
       await this.save(subject, r, subject, "challenge-step", "passed", score);
       return { done: false, id: c.id, action: c.actions[c.step], step: c.step };
     } catch (error) {
+      if (error instanceof FrameQualityError) {
+        if ((c.corrections ?? 0) < 2 && c.expires > this.now()) {
+          return this.retryQuality(subject, r, "challenge", error.message);
+        }
+        error = identityError(error.message + " Inicia un reto nuevo.");
+      }
       delete r.challenge; r.validUntil = 0;
       await this.save(subject, r, subject, c.purpose, "rejected", score);
       if ((error as any).status) throw error;

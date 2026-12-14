@@ -173,3 +173,21 @@ test("la producción sin revisión del consentimiento bloquea incluso credencial
     for (const [k, v] of Object.entries(old)) v === undefined ? delete process.env[k] : process.env[k] = v;
   }
 });
+
+test("enrolamiento: solo se permiten dos correcciones de calidad por reto", async () => {
+  const h = harness();
+  await h.service.consent("driver");
+  let { id } = await h.service.challenge("driver", "enroll");
+  for (let i = 0; i < 2; i++) {
+    h.tick();
+    const retry = await h.service.frame("driver", id, Buffer.from([1]));
+    assert.ok("retry" in retry && retry.retry);
+    assert.equal(retry.step, 0);
+    id = retry.id;
+  }
+  h.tick();
+  await assert.rejects(h.service.frame("driver", id, Buffer.from([1])), /reto nuevo/);
+  assert.equal(h.records.get("driver")?.challenge, undefined);
+  assert.equal(h.records.get("driver")?.template, undefined);
+  assert.equal(h.audit.filter(a => a.result === "quality-retry").length, 2);
+});

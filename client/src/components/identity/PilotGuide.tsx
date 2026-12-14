@@ -5,6 +5,7 @@ import { loadPoseDetector, positionHint, stablePose } from "./pilot-pose";
 
 type Props = {
   video: RefObject<HTMLVideoElement | null>;
+  retryHint?: string;
   action: string;
   position: number;
   busy: boolean;
@@ -12,8 +13,9 @@ type Props = {
   stop: () => void;
 };
 
-export function PilotGuide({ video, action, position, busy, capture, stop }: Props) {
+export function PilotGuide({ retryHint, video, action, position, busy, capture, stop }: Props) {
   const [hint, setHint] = useState("Sigue la indicación y mantén la posición.");
+  const [paused, setPaused] = useState(Boolean(retryHint));
   const [manual, setManual] = useState(false);
   const sent = useRef(false);
   const submit = useRef(capture);
@@ -22,7 +24,7 @@ export function PilotGuide({ video, action, position, busy, capture, stop }: Pro
   const Icon = direction === "right" ? ArrowRight : direction === "left" ? ArrowLeft : ScanFace;
 
   useEffect(() => {
-    if (busy || sent.current) return;
+    if (paused || busy || sent.current) return;
     let cancelled = false, streak = 0, lastTime = -1;
     let timer: number;
     const start = performance.now();
@@ -79,7 +81,7 @@ export function PilotGuide({ video, action, position, busy, capture, stop }: Pro
     };
     void run().catch(fail);
     return () => { cancelled = true; clearTimeout(timer); clearTimeout(fallback); };
-  }, [action, busy, direction, video]);
+  }, [action, busy, direction, paused, video]);
 
   return <>
     <div aria-hidden className="pointer-events-none relative col-start-1 row-start-2 min-h-0 self-stretch overflow-hidden rounded-2xl">
@@ -96,9 +98,10 @@ export function PilotGuide({ video, action, position, busy, capture, stop }: Pro
       <p className="text-lg font-bold">{text}</p>
     </div>
     <div className="col-start-1 row-start-3 space-y-2 pt-2 text-center">
-      <p className="text-sm" role="status">{busy ? "Comprobando posición…" : hint}</p>
+      <p className="text-sm" role="status">{busy ? "Comprobando posición…" : paused ? retryHint : hint}</p>
       <div className="flex flex-wrap justify-center gap-2">
-        {manual && !busy && <Button type="button" onClick={() => {
+        {paused && !busy && <Button type="button" onClick={() => setPaused(false)}>Reintentar posición</Button>}
+        {!paused && manual && !busy && <Button type="button" onClick={() => {
           if (!sent.current) { sent.current = true; capture(); }
         }}>Confirmar posición</Button>}
         <Button type="button" variant="outline" disabled={busy} onClick={stop}>Cerrar cámara</Button>
