@@ -18,4 +18,6 @@ La variante debug se instala junto a la aplicación anterior como `com.vianova.a
 
 ## Límites de la migración
 
+Consulta el [plan de rediseño y migración por entregas](REDISENO.md).
+
 Las cookies se mantienen en memoria y se pierden al terminar el proceso. El navegador usa su propia sesión. Los visores 3D y 360°, el piloto facial en Configuración, la subida multimedia y la gestión avanzada del proveedor siguen en la web. La administración y las operaciones de transporte, reservas y pagos todavía requieren el cliente anterior o la web. Conserva la versión anterior durante la validación. Esta compilación de depuración no está firmada para distribución en tiendas.
