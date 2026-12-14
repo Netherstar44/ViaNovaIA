@@ -26,6 +26,7 @@ const requiredModels = [
   "tiny_face_detector_model-weights_manifest.json",
   "ssd_mobilenetv1_model-weights_manifest.json",
   "face_landmark_68_model-weights_manifest.json",
+  "face_landmark_68_tiny_model-weights_manifest.json",
   "face_recognition_model-weights_manifest.json",
 ];
 for (const model of requiredModels) {

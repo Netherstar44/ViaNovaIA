@@ -6,6 +6,8 @@ import { BIOMETRIC_CONSENT, CONSENT_VERSION, PILOT_CONSENT, PILOT_CONSENT_VERSIO
 import { Button } from "@/components/ui/button";
 import { IdentityBadge } from "./IdentityBadge";
 
+import { PilotGuide } from "./PilotGuide";
+import { loadPoseDetector } from "./pilot-pose";
 import { FaceStep } from "./FaceStep";
 
 type Step = { id: string; action: string; step: number };
@@ -79,7 +81,7 @@ export function IdentityVerification() {
   const [pilotMessage, setPilotMessage] = useState("");
 
   useEffect(() => {
-    if (!step && !pilotStep?.action) return;
+    if (!step) return;
     let stopped = false, timer: ReturnType<typeof setTimeout>;
     const detect = async () => {
       try {
@@ -100,7 +102,7 @@ export function IdentityVerification() {
     void detect();
     return () => { stopped = true; clearTimeout(timer); };
     // A single lightweight local detector per camera session. No client descriptors.
-  }, [!!step, !!pilotStep?.action]);
+  }, [!!step]);
 
   const stop = () => {
     stream.current?.getTracks().forEach(t => t.stop());
@@ -125,9 +127,9 @@ export function IdentityVerification() {
   };
 
   /** Igual que run, pero los mensajes del piloto no se mezclan con el flujo oficial. */
-  const runPilot = async (fn: () => Promise<void>) => {
+  const runPilot = async (fn: () => Promise<void>, sync = true) => {
     setBusy(true); setPilotMessage("");
-    try { await fn(); await refetch(); }
+    try { await fn(); if (sync) await refetch(); }
     catch (e) {
       let text = e instanceof Error ? e.message : "No se pudo completar la prueba experimental.";
       try {
@@ -184,6 +186,7 @@ export function IdentityVerification() {
   });
 
   const beginPilot = () => runPilot(async () => {
+    void loadPoseDetector().catch(() => undefined);
     try {
       await openCamera();
       if (cancelled.current) return;
@@ -191,25 +194,26 @@ export function IdentityVerification() {
       if (stream.current || next.done || next.rejected) setPilotStep(next);
       setPilotMessage("");
     } catch (e) { stop(); throw e; }
-  });
+  }, false);
 
-  const capturePilot = () => runPilot(async () => {
+  const capturePilot = (jpeg?: string) => runPilot(async () => {
     if (!pilotStep?.id) throw new Error("Solicita un reto nuevo para continuar.");
     try {
-      const next: PilotStep = await (await apiRequest("POST", "/api/identity/pilot/frame", { id: pilotStep.id, jpeg: captureJpeg() })).json();
+      const next: PilotStep = await (await apiRequest("POST", "/api/identity/pilot/frame", { id: pilotStep.id, jpeg: jpeg ?? captureJpeg() })).json();
       setPilotMessage(next.message || "");
       if (next.done || next.rejected) {
         // Conserva el informe final (calidad/distancia) y cierra solo la cámara.
         stream.current?.getTracks().forEach(t => t.stop());
         stream.current = null;
         setCameraOpen(false);
+        void refetch();
       }
       if (stream.current || next.done || next.rejected) setPilotStep(next);
     } catch (e) { stop(); throw e; }
-  });
+  }, false);
 
   useEffect(() => {
-    if (cameraOpen) video.current?.scrollIntoView({ block: "start" });
+    if (cameraOpen) video.current?.parentElement?.scrollIntoView({ block: "center", behavior: "instant" });
   }, [cameraOpen, !!step, !!pilotStep?.action]);
 
   useEffect(() => {
@@ -299,6 +303,7 @@ export function IdentityVerification() {
           await apiRequest("POST", "/api/identity/pilot/consent", { version: PILOT_CONSENT_VERSION, accepted: true });
         })}>Guardar autorización del piloto</Button>
       </> : <>
+        <p className="text-sm">Sigue las flechas. La cámara enviará una imagen por posición automáticamente al mantener la cabeza quieta.</p>
         <div className="flex flex-wrap gap-2">
           <Button disabled={!pilot.ready || busy || !!step || !!pilotStep?.action} onClick={beginPilot}>
             {pilot.enrolled ? "Probar reconocimiento con cámara" : "Añadir mi rostro al piloto"}
@@ -310,17 +315,19 @@ export function IdentityVerification() {
             setPilotMessage("Autorización del piloto revocada y muestra eliminada.");
           })}>Revocar y eliminar muestra piloto</Button>
         </div>
-        {pilotStep?.quality && <p className="text-xs text-muted-foreground">{describeQuality(pilotStep.quality)} · distancia {pilotStep.distance ?? "—"} · resultado {pilotStep.result ?? "—"}</p>}
+        {!cameraOpen && pilotStep?.quality && <p className="text-xs text-muted-foreground">{describeQuality(pilotStep.quality)} · distancia {pilotStep.distance ?? "—"} · resultado {pilotStep.result === "passed" ? "coincidencia" : "rechazado"}</p>}
       </>}
       <p role="status" aria-live="polite" className="text-sm break-words">{pilotMessage}</p>
     </div>}
 
-    <video ref={video} muted autoPlay playsInline aria-label="Cámara para verificar tu rostro" hidden={!cameraOpen} className="max-h-64 w-full -scale-x-100 rounded-xl bg-black object-contain" />
+    <div hidden={!cameraOpen} className={pilotStep?.action ? "relative grid grid-cols-1 grid-rows-[auto_auto_auto] scroll-my-16" : undefined}>
+    <video ref={video} muted autoPlay playsInline aria-label="Cámara para verificar tu rostro" hidden={!cameraOpen} className={pilotStep?.action ? "col-start-1 row-start-2 h-[min(46dvh,340px)] w-full -scale-x-100 rounded-2xl bg-black object-contain" : "max-h-64 w-full -scale-x-100 rounded-xl bg-black object-contain"} />
+    {cameraOpen && pilotStep?.action && <PilotGuide key={pilotStep.id} video={video} position={pilotStep.step ?? 0}
+      action={pilotStep.action} busy={busy} capture={capturePilot} stop={stop} />}
+    </div>
     {cameraOpen && !step && !pilotStep?.action && <div className="space-y-2"><p className="text-sm text-muted-foreground">Esta vista previa permanece en tu dispositivo. El registro del rostro solo empieza después de guardar tu autorización y cuando el servicio esté disponible.</p><Button variant="outline" disabled={busy} onClick={stop}>Cerrar cámara</Button></div>}
     {cameraOpen && step && <FaceStep key={step.id} position={step.step} action={step.action} busy={busy}
       guide={guide} capture={capture} stop={stop} />}
-    {cameraOpen && pilotStep?.action && <FaceStep key={pilotStep.id} position={pilotStep.step ?? 0}
-      action={pilotStep.action} busy={busy} guide={guide} capture={capturePilot} stop={stop} />}
-    <p role="status" aria-live="polite" className="text-sm break-words">{busy ? "Procesando en el servidor…" : message}</p>
+    {!pilotStep?.action && <p role="status" aria-live="polite" className="text-sm break-words">{busy ? "Procesando en el servidor…" : message}</p>}
   </section>;
 }

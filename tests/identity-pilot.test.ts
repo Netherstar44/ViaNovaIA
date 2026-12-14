@@ -133,3 +133,16 @@ test("el calendario de borrado incluye retos y plantillas del piloto", async () 
   assert.equal(expired.pilotLastDistance, undefined);
   assert.equal(nextPurge(expired), null);
 });
+
+test("la guía reflejada espera dos lecturas estables, sin aceptar el giro opuesto", async () => {
+  const { positionHint, stablePose } = await import("../client/src/components/identity/pilot-pose.js");
+  assert.equal(positionHint("left").direction, "right");
+  assert.equal(positionHint("right").direction, "left");
+  assert.equal(stablePose("left", 0.32, 2), 0);
+  assert.equal(stablePose("left", -0.32, 0), 1);
+  assert.equal(stablePose("left", -0.32, 1), 2);
+  assert.equal(stablePose("right", 0.8, 1), 0);
+  assert.equal(stablePose("center", 0.16, 1), 0);
+  assert.equal(stablePose("center", 0.04, 1), 2);
+  assert.equal(stablePose("center", NaN, 1), 0);
+});
