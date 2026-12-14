@@ -1,5 +1,6 @@
+import AiSparkIcon from "@/components/ui/AiSparkIcon";
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Pause, Play, MapPin, Search, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play, MapPin, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { guideHeroSources } from "@shared/guide-visuals";
 
@@ -95,7 +96,7 @@ export default function TravelHero({ value, onChange, onSearch }: Props) {
             window.__vianovaChatRequested = true;
             window.dispatchEvent(new CustomEvent("vianova:open-chat"));
           }} className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-semibold hover:underline underline-offset-4">
-            <Sparkles className="size-4" aria-hidden /> {t("home.plan", "Planear con IA")}
+            <AiSparkIcon className="size-4" aria-hidden /> {t("home.plan", "Planear con IA")}
           </button>
         </div>
         <div className="mt-6 flex items-center justify-between gap-2 sm:mt-0 sm:justify-end sm:gap-5">

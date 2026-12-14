@@ -1,52 +1,16 @@
-import { useId } from "react";
-
 type AiSparkIconProps = {
   className?: string;
   title?: string;
 };
 
-/**
- * VIANova AI mark: a four-point spark with a smaller satellite spark and an
- * orbital arc. Uses `currentColor` so the same glyph works on the amber core,
- * on the dark avatar and inside the composer.
- */
+/** VIANova IA: una V que une dos alas con una aguja de brújula en el centro. */
 export default function AiSparkIcon({ className, title }: AiSparkIconProps) {
-  const id = useId().replace(/[:]/g, "");
-  const gradient = `ai-spark-${id}`;
-
   return (
-    <svg
-      viewBox="0 0 32 32"
-      fill="none"
-      className={className}
-      role={title ? "img" : undefined}
-      aria-hidden={title ? undefined : true}
-      aria-label={title}
-    >
-      {title ? <title>{title}</title> : null}
-      <defs>
-        <linearGradient id={gradient} x1="8" y1="6" x2="24" y2="26" gradientUnits="userSpaceOnUse">
-          <stop stopColor="currentColor" stopOpacity="1" />
-          <stop offset="1" stopColor="currentColor" stopOpacity="0.72" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M15.9 3.8c1.02 5.94 3.26 8.18 9.2 9.2-5.94 1.02-8.18 3.26-9.2 9.2-1.02-5.94-3.26-8.18-9.2-9.2 5.94-1.02 8.18-3.26 9.2-9.2Z"
-        fill={`url(#${gradient})`}
-      />
-      <path
-        d="M24.9 20.7c.43 2.5 1.37 3.44 3.87 3.87-2.5.43-3.44 1.37-3.87 3.87-.43-2.5-1.37-3.44-3.87-3.87 2.5-.43 3.44-1.37 3.87-3.87Z"
-        fill="currentColor"
-        opacity="0.78"
-      />
-      <path
-        d="M6.4 7.2A10.6 10.6 0 0 0 4.9 21"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        opacity="0.5"
-      />
-      <circle cx="26" cy="7.4" r="1.15" fill="currentColor" opacity="0.55" />
+    <svg viewBox="0 0 32 32" fill="currentColor" className={className}
+      role={title ? "img" : undefined} aria-hidden={title ? undefined : true} aria-label={title}>
+      {title && <title>{title}</title>}
+      <path d="M1 6.2c4.9.6 9.1 2.4 12.5 6.2L16 21l2.5-8.6C21.9 8.6 26.1 6.8 31 6.2c-.9 4.3-3.6 7.1-8.4 8.8l-5.4 13a1.3 1.3 0 0 1-2.4 0L9.4 15C4.6 13.3 1.9 10.5 1 6.2Z" />
+      <path d="m16 1.5 2.75 5.4L16 13l-2.75-6.1zM4 15.4l4.1 1.9 2.9 6C7.4 21.7 5.2 19 4 15.4Zm24 0-4.1 1.9-2.9 6c3.6-1.6 5.8-4.3 7-7.9Z" />
     </svg>
   );
 }

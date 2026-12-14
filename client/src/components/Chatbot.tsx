@@ -11,7 +11,6 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useAuth } from '@/lib/auth';
 import { motion, AnimatePresence } from 'framer-motion';
-import GlassCanvas from '@/components/ui/GlassCanvas';
 import AiSparkIcon from '@/components/ui/AiSparkIcon';
 
 declare global {
@@ -851,35 +850,26 @@ export default function Chatbot() {
             exit={{ opacity: 0, y: 30, scale: 0.95, filter: "blur(10px)" }}
             transition={{ type: "spring", stiffness: 350, damping: 25 }}
             data-lenis-prevent
-            className="fixed bottom-6 right-6 z-50 w-[90vw] md:w-[400px] h-[600px] max-h-[85vh]"
+            role="region" aria-label="Asistente de viaje"
+            onKeyDown={event => { if (event.key === "Escape") setIsOpen(false); }}
+            className="fixed inset-x-0 bottom-0 z-[80] h-[min(92dvh,800px)] md:inset-x-auto md:bottom-6 md:right-6 md:h-[min(80dvh,740px)] md:w-[448px]"
           >
-            <div className="glass-panel chat-glass lg-surface lg-surface--chat w-full h-full rounded-[2rem] flex flex-col overflow-hidden ring-1 ring-primary/20">
-              <GlassCanvas variant="chat" />
-              
-              {/* HEADER */}
-              <div className="bg-gradient-to-r from-background/45 via-background/30 to-secondary/10 p-5 flex items-center justify-between border-b border-white/5 relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-primary/20 blur-[50px] -mr-10 -mt-10 rounded-full" />
-                <div className="flex items-center gap-3 relative z-10">
-                  <div className="relative">
-                    <Avatar className="h-12 w-12 border-0 shadow-lg shadow-primary/50 ring-2 ring-primary/40 bg-gradient-to-br from-primary via-primary/80 to-primary/50 p-[2px]">
-                      <div className="w-full h-full bg-black/80 rounded-full flex items-center justify-center">
-                        <AiSparkIcon className="h-8 w-8 text-primary" />
-                      </div>
-                    </Avatar>
-                    <span className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full bg-green-500 border-2 border-background animate-pulse shadow-[0_0_10px_rgba(34,197,94,0.6)]" />
+            <div className="flex h-full w-full flex-col overflow-hidden rounded-t-3xl border border-border bg-card text-card-foreground shadow-2xl md:rounded-3xl">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-4 sm:px-5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
+                    <AiSparkIcon className="size-8" />
                   </div>
                   <div>
-                    <h3 className="font-heading font-extrabold text-foreground text-lg tracking-tight notranslate">VIANova AI</h3>
-                    <p className="text-xs text-primary/80 font-medium tracking-wide">
-                      {user ? `Asistente ${user.role === 'traveler' ? 'de viaje' : user.role === 'admin' ? 'SaaS' : 'de negocio'}` : 'Asistente contextual'}
-                    </p>
+                    <h3 className="font-heading text-lg font-bold tracking-tight notranslate">VIANova IA</h3>
+                    <p className="text-xs text-muted-foreground">{user && user.role !== "traveler" ? "Asistente de negocio" : "Asistente de viaje"}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-1 relative z-10">
                   <Button 
                     variant="ghost" 
                     size="icon" 
-                    className={`h-9 w-9 rounded-full transition-colors ${isVoiceMode ? 'bg-primary/20 text-primary' : 'hover:bg-white/10 text-muted-foreground'}`}
+                    className={`h-10 w-10 rounded-lg transition-colors ${isVoiceMode ? 'bg-primary/20 text-primary' : 'hover:bg-white/10 text-muted-foreground'}`}
                     onClick={toggleVoiceMode}
                     title="Modo Voz (Kokoro TTS)"
                     aria-label={isVoiceMode ? "Desactivar modo de voz" : "Activar modo de voz"}
@@ -889,7 +879,7 @@ export default function Chatbot() {
                   <Button 
                     variant="ghost" 
                     size="icon" 
-                    className="h-9 w-9 rounded-full hover:bg-white/10 transition-colors" 
+                    className="h-10 w-10 rounded-lg hover:bg-secondary transition-colors"
                     onClick={() => setIsOpen(false)}
                     aria-label="Cerrar el asistente"
                   >
@@ -987,23 +977,23 @@ export default function Chatbot() {
                                 initial={{ opacity: 0, y: 10, scale: 0.95 }}
                                 animate={{ opacity: 1, y: 0, scale: 1 }}
                                 transition={{ duration: 0.3, delay: idx * 0.05 }}
-                                className={`flex gap-3 items-end ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}
+                                className={`flex gap-3 items-start ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}
                               >
                                 {msg.role === 'assistant' && (
-                                  <Avatar className="h-8 w-8 shrink-0 shadow-md shadow-primary/40 bg-gradient-to-br from-primary via-primary/80 to-primary/50 p-[2px]">
-                                    <div className="w-full h-full bg-black/80 rounded-full flex items-center justify-center">
-                                      <AiSparkIcon className="h-5 w-5 text-primary" />
+                                  <Avatar className="h-8 w-8 shrink-0 rounded-lg bg-primary">
+                                    <div className="flex h-full w-full items-center justify-center bg-primary">
+                                      <AiSparkIcon className="h-5 w-5 text-primary-foreground" />
                                     </div>
                                   </Avatar>
                                 )}
                                 <div
-                                  className={`rounded-2xl p-4 text-sm max-w-[85%] shadow-sm leading-relaxed ${
+                                  className={`min-w-0 break-words rounded-2xl text-sm max-w-[85%] leading-relaxed ${
                                     msg.role === 'user'
-                                      ? 'bg-primary text-black font-medium rounded-br-sm'
-                                      : 'liquid-glass--inline text-foreground border border-border/60 rounded-bl-sm'
+                                      ? 'bg-secondary text-secondary-foreground px-4 py-3 rounded-br-sm'
+                                      : 'py-1 text-foreground'
                                   }`}
                                 >
-                                  <div className="whitespace-pre-wrap tracking-wide">
+                                  <div className="whitespace-pre-wrap leading-6">
                                     {msg.content.includes('### SOLICITUDES DE RESERVA:')
                                       ? <>
                                           <span><TranslatedText text={msg.content.split('### SOLICITUDES DE RESERVA:')[0]} /></span>
@@ -1089,15 +1079,22 @@ export default function Chatbot() {
                             ))}
                           </AnimatePresence>
                           
+                          {messages.length === 1 && !isLoading && !suggestions.length && user?.role === "traveler" && <div className="ml-11 divide-y divide-border border-y border-border">
+                            {["Planear una ruta de tres días", "Buscar alojamiento", "Descubrir lugares para comer"].map(prompt =>
+                              <button key={prompt} type="button" className="flex min-h-12 w-full items-center justify-between gap-2 text-left text-sm font-medium hover:text-primary-ink"
+                                onClick={() => { setInputValue(prompt); document.getElementById("chatbot-msg-input")?.focus(); }}>
+                                {prompt}<span aria-hidden className="text-primary-ink">↗</span>
+                              </button>)}
+                          </div>}
                           {!isLoading && suggestions.length > 0 && (
-                            <div className="flex flex-wrap gap-2 pl-11">
+                            <div className="ml-11 divide-y divide-border border-y border-border">
                               {suggestions.map((suggestion, index) => (
                                 <button
                                   key={`${suggestion}-${index}`}
                                   onClick={() => handleSend(suggestion)}
-                                  className="rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 text-left text-[11px] font-medium text-primary transition-colors hover:bg-primary/20"
+                                  className="flex w-full items-center justify-between gap-3 py-3 text-left text-sm font-medium text-foreground transition-colors hover:text-primary-ink"
                                 >
-                                  {suggestion}
+                                  {suggestion}<span aria-hidden className="text-primary-ink">↗</span>
                                 </button>
                               ))}
                             </div>
@@ -1110,8 +1107,8 @@ export default function Chatbot() {
                                className="flex gap-3 items-end"
                              >
                                <Avatar className="h-8 w-8 shrink-0 shadow-[0_0_10px_rgba(251,191,36,0.4)] bg-gradient-to-br from-primary via-amber-400 to-orange-500 p-[2px]">
-                                  <div className="w-full h-full bg-black/80 rounded-full flex items-center justify-center">
-                                    <Sparkles className="h-4 w-4 text-primary animate-pulse" />
+                                  <div className="flex h-full w-full items-center justify-center bg-primary">
+                                    <AiSparkIcon className="h-5 w-5 text-primary-foreground motion-safe:animate-pulse" />
                                   </div>
                                </Avatar>
                                <div className="liquid-glass--inline border border-border/60 rounded-2xl rounded-bl-sm p-4 flex items-center gap-2">
@@ -1139,10 +1136,10 @@ export default function Chatbot() {
 
               {/* FOOTER / INPUT */}
               {!isVoiceMode && (
-                <div className="glass-bar p-4 border-t border-white/5 relative z-10 flex flex-col gap-3">
-                  <div className="flex w-full items-center gap-2 rounded-xl border border-border/50 bg-secondary/40 px-3 py-2">
+                <div className="relative z-10 flex shrink-0 flex-col gap-3 border-t border-border bg-card p-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                  <div className="flex w-full items-center gap-2 px-1">
                     <MapPin className="h-4 w-4 shrink-0 text-primary" />
-                    <label htmlFor="chatbot-destination" className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <label htmlFor="chatbot-destination" className="sr-only">
                       {t('chatbot.destination', 'Destino')}
                     </label>
                     <input
@@ -1152,7 +1149,7 @@ export default function Chatbot() {
                       value={destinationCity}
                       onChange={(e) => setDestinationCity(e.target.value)}
                       disabled={isLoading}
-                      className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground/50"
+                      className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
                     />
                     <Button
                       type="button"
@@ -1160,14 +1157,14 @@ export default function Chatbot() {
                       variant="secondary"
                       onClick={handlePlanTrip}
                       disabled={isLoading}
-                      className="h-8 shrink-0 gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 text-[10px] font-bold text-primary hover:bg-primary/20"
+                      className="min-h-10 shrink-0 gap-1 rounded-lg border-0 bg-transparent px-2 text-xs font-semibold text-primary-ink shadow-none hover:bg-secondary"
                     >
                       <Route className="h-3.5 w-3.5" />
                       Planear
                     </Button>
                   </div>
                   
-                  <div className="relative flex items-center">
+                  <div className="relative flex items-center rounded-2xl border border-border bg-secondary/50 focus-within:ring-2 focus-within:ring-primary">
                     <Button 
                       variant="ghost" 
                       size="icon" 
@@ -1179,27 +1176,24 @@ export default function Chatbot() {
                     </Button>
                     <div className="flex-1 ml-12 pr-14">
                       <Input
-                        id="chatbot-msg-input"
+                        id="chatbot-msg-input" aria-label="Mensaje al asistente"
                         placeholder={t('chatbot.placeholder')}
                         value={inputValue}
                         onChange={(e) => setInputValue(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleSend(); } }}
                         disabled={isLoading}
-                        className="w-full h-14 bg-secondary/50 border-white/10 rounded-full focus-visible:ring-primary focus-visible:ring-1 text-sm shadow-inner transition-all hover:bg-secondary/70 placeholder:text-muted-foreground/70"
+                        className="h-14 w-full border-0 bg-transparent px-0 text-base shadow-none focus-visible:ring-0 placeholder:text-muted-foreground"
                       />
                     </div>
                     <Button 
-                      id="chatbot-send-btn"
+                      id="chatbot-send-btn" aria-label="Enviar mensaje"
                       size="icon" 
                       onClick={() => handleSend()} 
                       disabled={!inputValue.trim() || isLoading}
-                      className="absolute right-2 h-10 w-10 rounded-full bg-primary text-black shadow-md hover:scale-105 hover:shadow-primary/50 transition-all disabled:opacity-50 disabled:hover:scale-100"
+                      className="absolute right-2 h-10 w-10 rounded-xl bg-primary text-primary-foreground hover:scale-105 hover:shadow-primary/50 transition-all disabled:opacity-50 disabled:hover:scale-100"
                     >
                       <Send className="h-4 w-4 ml-0.5" />
                     </Button>
-                  </div>
-                  <div className="mt-3 flex justify-center items-center gap-1 text-[10px] text-muted-foreground/50 font-medium uppercase tracking-widest">
-                     <MapPin className="h-3 w-3" /> VIANova Context-Aware AI
                   </div>
                 </div>
               )}
