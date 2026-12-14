@@ -3,9 +3,10 @@ import { useState, useEffect, useRef, useCallback, createElement } from "react";
 import { Link } from "wouter";
 import { useAuth } from "@/lib/auth";
 import Navbar from "@/components/Navbar";
-import { Heart, MessageCircle, Share2, Plus, X, Send, Image as ImageIcon, Video, Loader2, Trash2, MapPin, RotateCcw, Box } from "lucide-react";
+import { Heart, MessageCircle, Share2, Plus, X, Send, Image as ImageIcon, Video, Loader2, Trash2, RotateCcw, Box } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import TranslatedText from "@/components/TranslatedText";
@@ -412,34 +413,15 @@ function CreatePostModal({ onClose, onCreated, username }: { onClose: () => void
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="glass-scrim fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4"
-      onClick={e => e.target === e.currentTarget && onClose()}
-    >
-      <motion.div
-        initial={{ opacity: 0, y: 40, scale: 0.95 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 40, scale: 0.95 }}
-        className="bg-card border border-white/10 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/5">
-          <h2 className="font-bold text-lg">Nueva Publicación</h2>
-          <button onClick={onClose} className="p-1.5 hover:bg-secondary/50 rounded-lg transition-colors">
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="p-6 space-y-4">
+    <Dialog open onOpenChange={open => { if (!open && !loading) onClose(); }}>
+      <DialogContent aria-describedby={undefined} className="z-[100] flex max-h-[90dvh] w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden rounded-2xl bg-card p-0 text-foreground sm:rounded-2xl [&>button]:min-h-8 [&>button]:min-w-8">
+        <DialogTitle className="border-b border-border px-5 py-5 text-xl font-bold tracking-tight">Nueva publicación</DialogTitle>
+        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-5">
           <Textarea
             value={caption}
             onChange={e => setCaption(e.target.value)}
-            placeholder="¿Qué estás pensando?"
-            className="min-h-[100px] bg-secondary/20 border-white/10 rounded-xl resize-none focus:border-primary/50"
+            aria-label="Texto de la publicación" placeholder="¿Qué lugar recomiendas y por qué?"
+            className="min-h-[112px] bg-secondary/20 border-border rounded-xl resize-none focus:border-primary/50"
           />
 
           {mediaPreview && (
@@ -460,35 +442,35 @@ function CreatePostModal({ onClose, onCreated, username }: { onClose: () => void
               )}
               <button
                 onClick={() => { setMediaFile(null); setMediaPreview(null); }}
-                className="absolute top-2 right-2 p-1 bg-black/60 rounded-full hover:bg-black/80 transition-colors"
+                aria-label="Quitar archivo" className="absolute top-2 right-2 p-1 bg-black/60 rounded-full hover:bg-black/80 transition-colors"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
           )}
 
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <button
               onClick={() => pickFile("image")}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl border border-white/10 text-sm text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors"
+              className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium hover:bg-secondary transition-colors"
             >
               <ImageIcon className="h-4 w-4" /> Foto
             </button>
             <button
               onClick={() => pickFile("video")}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl border border-white/10 text-sm text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors"
+              className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium hover:bg-secondary transition-colors"
             >
               <Video className="h-4 w-4" /> Video
             </button>
             <button
               onClick={() => pickFile("360_image")}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl border border-white/10 text-sm text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors"
+              className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium hover:bg-secondary transition-colors"
             >
               <RotateCcw className="h-4 w-4" /> 360°
             </button>
             <button
               onClick={() => pickFile("3d_model")}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl border border-white/10 text-sm text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors"
+              className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium hover:bg-secondary transition-colors"
             >
               <Box className="h-4 w-4" /> 3D
             </button>
@@ -497,19 +479,19 @@ function CreatePostModal({ onClose, onCreated, username }: { onClose: () => void
         </div>
 
         {/* Footer */}
-        <div className="px-6 pb-6">
+        <div className="shrink-0 border-t border-border p-4">
           <Button
             id="submit-post-btn"
             onClick={submit}
             disabled={loading || (!caption.trim() && !mediaFile)}
-            className="w-full bg-primary text-black font-bold rounded-xl hover:bg-primary/80"
+            className="h-12 w-full bg-primary text-primary-foreground font-bold rounded-xl hover:bg-primary/90"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
             Publicar
           </Button>
         </div>
-      </motion.div>
-    </motion.div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -627,28 +609,18 @@ export default function SocialFeed() {
     <div className="min-h-screen bg-background text-foreground">
       <Navbar />
 
-      {/* Hero Banner */}
-      <div className="relative overflow-hidden border-b border-white/5 bg-gradient-to-r from-background via-primary/5 to-background">
-        <div className="container max-w-2xl mx-auto px-4 py-10 text-center">
-          <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="space-y-2">
-            <h1 className="text-4xl md:text-5xl font-black tracking-tighter flex justify-center items-center gap-3 mb-3">
-              <MapPin className="h-8 w-8 md:h-10 md:w-10 text-primary animate-bounce" />
-              <span className="bg-clip-text text-transparent bg-gradient-to-r from-primary via-orange-400 to-primary bg-[length:300%] animate-gradient">
-                ViaSocial
-              </span>
-            </h1>
-            <h2 className="text-2xl font-bold text-foreground/90">
-              Comparte tu <span className="text-primary">Aventura</span>
-            </h2>
-            <p className="text-muted-foreground text-sm max-w-sm mx-auto">
-              Hoteles, restaurantes, destinos — comparte tu experiencia con viajeros de todo el país.
-            </p>
-          </motion.div>
-        </div>
-      </div>
-
-      {/* Feed */}
-      <div className="container max-w-2xl mx-auto px-4 py-8 space-y-5">
+      <main className="mx-auto max-w-2xl px-4 pb-32">
+        <header className="mb-6 border-b border-border pb-5 pt-8 sm:pt-12">
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="font-heading text-3xl font-bold tracking-tight sm:text-4xl">ViaSocial</h1>
+            {user ? <Button id="create-post-fab" className="h-11 shrink-0 gap-1.5 rounded-xl px-4 font-semibold"
+              onClick={() => setShowCreate(true)} aria-haspopup="dialog">
+              <Plus className="size-5" aria-hidden />Publicar
+            </Button> : <Link href="/login" className="py-3 text-sm font-semibold text-primary-ink">Iniciar sesión</Link>}
+          </div>
+          <p className="mt-2 text-sm text-muted-foreground">Historias y recomendaciones de viajeros en Colombia</p>
+        </header>
+        <div className="space-y-5">
         <AnimatePresence mode="popLayout">
           {posts.map(post => (
             <PostCard
@@ -669,7 +641,7 @@ export default function SocialFeed() {
             </div>
           )}
           {!hasMore && !error && posts.length > 0 && (
-            <p className="text-xs text-muted-foreground/50">Has llegado al final del feed ✨</p>
+            <p className="text-xs text-muted-foreground">Estás al día</p>
           )}
           {!loading && error && (
             <div role="alert" className="text-center py-10 space-y-3 rounded-2xl border border-dashed border-destructive/40 bg-secondary/10">
@@ -682,27 +654,15 @@ export default function SocialFeed() {
           )}
           {!loading && !error && posts.length === 0 && (
             <div className="text-center py-16 space-y-3">
-              <div className="text-5xl">🌟</div>
-              <p className="font-semibold text-lg">¡Sé el primero en publicar!</p>
+              <ImageIcon aria-hidden className="mx-auto size-9 text-primary-ink" />
+              <p className="font-semibold text-lg">Aún no hay publicaciones</p>
               <p className="text-muted-foreground text-sm">Comparte tu experiencia de viaje con la comunidad.</p>
             </div>
           )}
         </div>
       </div>
 
-      {/* FAB — Create post */}
-      {user && (
-        <motion.button
-          id="create-post-fab"
-          onClick={() => setShowCreate(true)}
-          whileHover={{ scale: 1.08 }}
-          whileTap={{ scale: 0.95 }}
-          aria-label="Crear publicación"
-          className="fixed bottom-8 right-6 z-40 w-14 h-14 rounded-full bg-primary text-black shadow-2xl shadow-primary/40 flex items-center justify-center hover:bg-primary/80 transition-colors"
-        >
-          <Plus className="h-7 w-7 font-bold" />
-        </motion.button>
-      )}
+      </main>
 
       {/* Create Modal */}
       <AnimatePresence>
