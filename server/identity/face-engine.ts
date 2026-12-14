@@ -9,7 +9,14 @@ async function api() {
     if (Number(process.versions.node.split(".")[0]) !== 22) throw new Error("El motor facial requiere Node 22.");
     const imported = await import("@vladmandic/face-api/dist/face-api.node-wasm.js");
     const face: any = (imported as any).default ?? imported;
-    await face.tf.setBackend("cpu");
+    // One thread per inference, including in serverless runtimes without shared memory.
+    try {
+      const wasm = await import("@tensorflow/tfjs-backend-wasm");
+      wasm.setThreadsCount(1);
+      if (!await face.tf.setBackend("wasm")) await face.tf.setBackend("cpu");
+    } catch {
+      await face.tf.setBackend("cpu");
+    }
     await face.tf.ready();
     const models = path.resolve("node_modules/@vladmandic/face-api/model");
     await Promise.all([face.nets.tinyFaceDetector, face.nets.ssdMobilenetv1, face.nets.faceLandmark68Net, face.nets.faceRecognitionNet].map(net => net.loadFromDisk(models)));

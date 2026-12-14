@@ -27,4 +27,5 @@ test("el despliegue facial fija Node 22 e incluye sus pesos locales", () => {
   const included = config.functions?.["api/index.ts"]?.includeFiles;
   assert.ok(included.includes("@vladmandic/face-api"));
   assert.ok(included.includes("model/**"));
+  assert.ok(included.includes("@tensorflow/tfjs-backend-wasm/dist/*.wasm"));
 });

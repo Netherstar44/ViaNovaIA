@@ -6,7 +6,7 @@
   "outputDirectory": "dist/public",
   "functions": {
     "api/index.ts": {
-      "includeFiles": "node_modules/@vladmandic/face-api/{dist/face-api.node-wasm.js,model/**}"
+      "includeFiles": "node_modules/{@vladmandic/face-api/dist/face-api.node-wasm.js,@vladmandic/face-api/model/**,@tensorflow/tfjs-backend-wasm/dist/*.wasm}"
     }
   },
   "cleanUrls": true,
