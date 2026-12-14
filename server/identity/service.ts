@@ -21,8 +21,8 @@ function ttl(): number {
 }
 /** Umbral experimental, independiente de la calibración aprobada. */
 function pilotThreshold(): number {
-  const raw = Number(process.env.FACE_PILOT_DISTANCE_THRESHOLD ?? 0.55);
-  return Math.min(0.8, Math.max(0.3, Number.isFinite(raw) ? raw : 0.55));
+  const raw = Number(process.env.FACE_PILOT_DISTANCE_THRESHOLD ?? 0.37);
+  return Math.min(0.8, Math.max(0.3, Number.isFinite(raw) ? raw : 0.37));
 }
 function pilotRetentionDays(): number {
   const raw = Number(process.env.FACE_PILOT_RETENTION_DAYS ?? 7);

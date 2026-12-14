@@ -8,7 +8,7 @@ import { FACE_MODEL, type FaceEngine } from "../server/identity/policy.js";
 import { registerIdentityRoutes, requireCurrentIdentity } from "../server/identity/routes.js";
 import { requireAuth } from "../server/security.js";
 import type { IdentityRecord, IdentityStore } from "../server/identity/store.js";
-import { CONSENT_VERSION } from "../shared/identity.js";
+import { CONSENT_VERSION, PILOT_CONSENT_VERSION } from "../shared/identity.js";
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "identity-http-test-secret-never-production-000";
 process.env.SESSION_SECRET = "identity-http-test-session-never-production-000";
@@ -152,5 +152,56 @@ test("HTTP: acceso facial público emite sesión o reto 2FA y no enumera cuentas
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => server.close(e => e ? reject(e) : resolve()));
+  }
+});
+
+test("HTTP: piloto abierto solo con sesión y consentimiento, sin privilegios de identidad", async () => {
+  const previous = { ...process.env };
+  delete process.env.FACE_PILOT_ACCESS;
+  process.env.BIOMETRIC_ENCRYPTION_KEY = "cd".repeat(32);
+  process.env.FACE_DEV_MODE = "false";
+  process.env.FACE_CALIBRATION_APPROVED = "false";
+  const records = new Map<string, IdentityRecord>();
+  const service = new IdentityService({ model: FACE_MODEL, async analyze() { throw Error("unexpected"); } }, {
+    async get(s) { return structuredClone(records.get(s) ?? { revision: 0 }); },
+    async save(s, r) { records.set(s, structuredClone({ ...r, revision: r.revision + 1 })); },
+  });
+  const app = express();
+  app.use(express.json());
+  registerIdentityRoutes(app, service);
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const address = server.address();
+    assert(address && typeof address !== "string");
+    const base = "http://127.0.0.1:" + address.port + "/api/identity/";
+    const token = jwt.sign({ id: "u", username: "ana", role: "traveler" }, process.env.JWT_SECRET!);
+    const request = (url: string, body?: object, method = body ? "POST" : "GET") => fetch(base + url, {
+      method, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const consent = { accepted: true, version: PILOT_CONSENT_VERSION };
+    assert.equal((await fetch(base + "pilot/consent", { method: "POST" })).status, 401);
+    const me = await (await request("me")).json();
+    assert.equal(me.pilot.ready, true);
+    assert.equal(me.faceReady, false);
+    assert.equal((await request("pilot/challenge", { purpose: "enroll" })).status, 403);
+    assert.equal((await request("pilot/consent", { ...consent, username: "other" })).status, 400);
+    assert.equal((await request("pilot/consent", consent)).status, 200);
+    assert.equal((await request("pilot/challenge", { purpose: "enroll" })).status, 200);
+    assert.equal((await service.public("ana")).verified, false);
+    assert.equal(records.has("other"), false);
+    process.env.FACE_PILOT_ACCESS = "invite";
+    assert.equal((await request("pilot/challenge", { purpose: "enroll" })).status, 403);
+    process.env.FACE_PILOT_ACCESS = "off";
+    assert.equal((await request("pilot/consent", consent)).status, 403);
+    assert.equal((await request("pilot/consent", undefined, "DELETE")).status, 200);
+    assert.equal(records.get("ana")?.pilotConsentAt, undefined);
+    delete process.env.FACE_PILOT_ACCESS;
+    delete process.env.BIOMETRIC_ENCRYPTION_KEY;
+    assert.equal((await request("pilot/consent", consent)).status, 503);
+  } finally {
+    process.env = previous;
+    server.closeAllConnections();
+    server.close();
   }
 });

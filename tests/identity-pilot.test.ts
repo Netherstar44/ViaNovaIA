@@ -7,7 +7,7 @@ import { PILOT_CONSENT_VERSION } from "../shared/identity.js";
 
 process.env.NODE_ENV = "test";
 
-// Dos personas sintéticas: la distancia entre ambas supera el umbral 0.55.
+// Dos personas sintéticas: la distancia entre ambas supera el umbral 0.37.
 const SAME = Array.from({ length: 128 }, (_, index) => (index === 0 ? 0.9 : 0.01));
 const OTHER = Array.from({ length: 128 }, (_, index) => (index === 0 ? -0.9 : 0.01));
 

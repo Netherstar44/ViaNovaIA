@@ -115,14 +115,26 @@ export function registerIdentityRoutes(app: Express, service = identities, acces
     if (!parsed.success) throw identityError("Datos de verificación inválidos.");
     return parsed.data;
   };
+  const pilotMode = () => {
+    const mode = process.env.FACE_PILOT_ACCESS ?? "open";
+    return mode === "open" || mode === "invite" ? mode : "off";
+  };
+  const canParticipate = async (username: string) => {
+    const mode = pilotMode();
+    return mode === "open" || (mode === "invite" && !!await access.get(username));
+  };
+  const hasEncryption = () => /^[a-f\d]{64}$/i.test(process.env.BIOMETRIC_ENCRYPTION_KEY ?? "");
   const requirePilot: RequestHandler = async (req: any, res, next) => {
     try {
-      if (!(await access.get(req.user.username))) {
-        return res.status(403).json({ message: "Esta cuenta no está invitada al piloto experimental." });
+      if (!await canParticipate(req.user.username)) {
+        return res.status(403).json({ message: "El piloto no está disponible para esta cuenta." });
+      }
+      if (!hasEncryption() || service.engine.available === false) {
+        return res.status(503).json({ message: "El piloto requiere cifrado y un motor facial disponible." });
       }
       return next();
     } catch {
-      return res.status(503).json({ message: "No se pudo comprobar la invitación al piloto." });
+      return res.status(503).json({ message: "No se pudo comprobar el acceso al piloto." });
     }
   };
   const isAdmin = (req: any) => {
@@ -185,13 +197,13 @@ export function registerIdentityRoutes(app: Express, service = identities, acces
 
   app.get("/api/identity/me", route(async req => {
     const r = await service.read(req.user.username);
-    const manualReady = /^[a-f\d]{64}$/i.test(process.env.BIOMETRIC_ENCRYPTION_KEY ?? '');
+    const manualReady = hasEncryption();
     const calibration = calibrationGate();
     const reason = !manualReady ? "Falta configurar el cifrado del servidor."
       : service.engine.available === false ? "El servidor actual no tiene motor facial."
       : !consentReady() ? "Falta revisar la autorización biométrica."
       : calibration.ready || calibration.development ? null : calibration.reason;
-    const invite = await access.get(req.user.username).catch(() => null);
+    const eligible = await canParticipate(req.user.username).catch(() => false);
     const pilot = await service.pilotStatus(req.user.username).catch(() => null);
     return {
       identity: await service.public(req.user.username),
@@ -210,12 +222,14 @@ export function registerIdentityRoutes(app: Express, service = identities, acces
       },
       faceLogin: service.faceLoginStatus(r),
       pilot: {
-        invited: !!invite,
+        eligible,
+        invited: eligible && pilotMode() === "invite",
+        hasAuthorization: !!r.pilotConsentAt,
         consent: pilot?.consent ?? false,
         enrolled: pilot?.enrolled ?? false,
         // El piloto no depende de la calibración ni del consentimiento legal:
         // es una prueba etiquetada que nunca concede identidad verificada.
-        ready: !!invite && manualReady && pilot?.ready === true,
+        ready: eligible && manualReady && pilot?.ready === true,
         model: pilot?.model ?? null,
         threshold: pilot?.threshold ?? null,
         retentionDays: pilot?.retentionDays ?? 0,
@@ -238,7 +252,7 @@ export function registerIdentityRoutes(app: Express, service = identities, acces
     finally { processing = false; }
   }));
 
-  /* ── Piloto experimental por invitación ─────────────────────────────────── */
+  /* ── Piloto experimental con sesión ─────────────────────────────────── */
   app.post("/api/identity/pilot/consent", requirePilot, accountLimit, route(async req => {
     const data = parse(input.pilotConsent, req.body);
     await service.pilotConsent(req.user.username, data.version);
@@ -261,10 +275,11 @@ export function registerIdentityRoutes(app: Express, service = identities, acces
   /* ── Administración de la allowlist del piloto ──────────────────────────── */
   app.get("/api/identity/admin/pilot", requireRole("admin"), route(async req => {
     isAdmin(req);
-    return { invites: await access.list() };
+    return { mode: pilotMode(), invites: pilotMode() === "invite" ? await access.list() : [] };
   }));
   app.post("/api/identity/admin/pilot", requireRole("admin"), accountLimit, route(async req => {
     isAdmin(req);
+    if (pilotMode() !== "invite") throw identityError("Las invitaciones están desactivadas.", 409);
     const data = parse(input.invite, req.body);
     const { storage } = await import("../storage.js");
     const target = await storage.getUserByUsername(data.username);
@@ -274,6 +289,7 @@ export function registerIdentityRoutes(app: Express, service = identities, acces
   }));
   app.delete("/api/identity/admin/pilot/:username", requireRole("admin"), route(async req => {
     isAdmin(req);
+    if (pilotMode() !== "invite") throw identityError("Las invitaciones están desactivadas.", 409);
     const username = String(req.params.username);
     if (!/^[A-Za-z0-9_.@-]{3,80}$/.test(username)) throw identityError("Usuario inválido.");
     const removed = await access.revoke(username);
