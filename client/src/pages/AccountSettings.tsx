@@ -198,22 +198,29 @@ export default function AccountSettings() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Navbar />
-      <div className="container max-w-5xl py-12 px-4">
-        <button onClick={() => setLocation("/")} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-primary transition-colors mb-8">
+      <div className="container mx-auto max-w-6xl px-4 pt-7 pb-32 sm:px-8">
+        <button onClick={() => setLocation("/")} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-primary transition-colors mb-5">
           <ArrowLeft className="h-4 w-4" /> Volver al inicio
         </button>
 
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-          <h1 className="text-3xl font-bold mb-2">Configuración de Cuenta</h1>
-          <p className="text-muted-foreground mb-10">Administra tu perfil, cuentas y ajustes específicos.</p>
-
-          <div className="mb-8">
-            <IdentityVerification key={user.username} />
-          </div>
-
-          <div className="mb-8">
-            <AccessSecurity />
-          </div>
+          <h1 className="font-heading text-3xl font-bold tracking-tight sm:text-4xl">Configuración</h1>
+          <div className="mt-7 grid items-start gap-6 md:grid-cols-[12rem_minmax(0,1fr)] lg:gap-12">
+            <nav aria-label="Secciones de configuración" className="grid grid-cols-2 gap-x-4 border-y border-border py-2 md:sticky md:top-24 md:grid-cols-1 md:gap-1 md:border-y-0 md:border-r md:pr-5">
+              {([
+                ["verificacion-facial", "Verificación facial", User], ["acceso-seguridad", "Seguridad", Shield],
+                ["mi-cuenta", "Perfil y roles", Building2], ["mis-pagos", "Pagos", Wallet],
+                ["mis-resenas", "Reseñas", Star],
+              ] as const).map(([id, label, Icon]) => (
+                <button key={id} type="button" className="flex min-h-11 items-center gap-2 rounded-lg px-0 text-left text-[13px] font-medium transition-colors hover:bg-secondary md:px-3"
+                  onClick={() => { const section = document.getElementById(id); if (section) { section.tabIndex = -1; section.focus({ preventScroll: true }); section.scrollIntoView({ block: "start" }); } }}>
+                  <Icon className="size-4 shrink-0 text-primary-ink" aria-hidden />{label}
+                </button>
+              ))}
+            </nav>
+            <div className="min-w-0 space-y-8 [&_section[id]]:scroll-mt-24 [&>section]:rounded-none [&>section]:border-0 [&>section]:border-b [&>section]:bg-transparent [&>section]:px-0 [&>section]:pb-8 [&>section]:pt-0">
+              <IdentityVerification key={user.username} />
+              <AccessSecurity />
 
           {/* Message */}
           <AnimatePresence>
@@ -227,13 +234,13 @@ export default function AccountSettings() {
             )}
           </AnimatePresence>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div id="mi-cuenta" className="scroll-mt-24 space-y-8">
             
             {/* LEFT COLUMN: Profile & Roles */}
-            <div className="md:col-span-1 space-y-6">
+            <div className="space-y-6">
               {/* ── Current Info & Role Selection ── */}
-              <div className="bg-card border-none rounded-[20px] p-6 shadow-[0_4px_24px_rgba(0,0,0,0.06)] dark:shadow-none">
-                <h3 className="text-sm font-semibold uppercase tracking-widest text-muted-foreground mb-5">Perfil Principal</h3>
+              <div className="border-b border-border pb-7">
+                <h3 className="text-lg font-semibold tracking-tight mb-5">Perfil principal</h3>
                 
                 <div className="space-y-4 text-sm">
                   <div>
@@ -334,8 +341,8 @@ export default function AccountSettings() {
               </div>
 
               {/* ── My Account Types ── */}
-              <div className="bg-card border border-border/40 rounded-2xl p-6 shadow-sm">
-                <h3 className="text-sm font-semibold uppercase tracking-widest text-muted-foreground mb-4">Mis Tipos de Cuenta</h3>
+              <div className="scroll-mt-24 border-b border-border pb-7">
+                <h3 className="text-lg font-semibold tracking-tight mb-4">Tipos de cuenta</h3>
                 
                 <div className="space-y-2 mb-4">
                   {userRoles.map((roleVal) => {
@@ -343,7 +350,7 @@ export default function AccountSettings() {
                     if (!rd) return null;
                     const isActive = roleVal === user.role;
                     return (
-                      <div key={roleVal} className={`flex items-center justify-between p-3 rounded-xl border ${isActive ? "border-primary/30 bg-primary/5" : "border-border/30 bg-secondary/10"}`}>
+                      <div key={roleVal} className={`flex items-center justify-between border-b border-border py-3`}>
                         <div className="flex items-center gap-3">
                           <div className={`p-2 rounded-lg ${isActive ? "bg-primary/20" : "bg-secondary"}`}>
                             {React.cloneElement(rd.icon as React.ReactElement<any>, { className: `h-4 w-4 ${rd.color}` })}
@@ -426,17 +433,17 @@ export default function AccountSettings() {
                   className="w-full text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive flex items-center justify-center gap-2 rounded-xl h-11"
                 >
                   <LogOut className="h-4 w-4" />
-                  Cerrar Sesión
+                  Cerrar sesión
                 </Button>
               </div>
             </div>
 
             {/* RIGHT COLUMN: Context Specific Settings */}
-            <div className="md:col-span-2 space-y-6">
+            <div className="space-y-6">
               
               {/* ── Vehicle Info (Taxi Only) ── */}
               {user.role === "taxi" && (
-                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-card border border-border/40 rounded-2xl p-6 shadow-sm">
+                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="scroll-mt-24 border-b border-border pb-7">
                   <div className="flex items-center justify-between mb-6">
                     <h2 className="text-lg font-bold flex items-center gap-2">
                       <Car className="h-5 w-5 text-primary" />
@@ -498,7 +505,7 @@ export default function AccountSettings() {
               )}
 
               {/* ── Payment Methods (all roles) ── */}
-              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-card border border-border/40 rounded-2xl p-6 shadow-sm">
+              <motion.div id="mis-pagos" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="scroll-mt-24 border-b border-border pb-7">
                 <div className="flex items-center justify-between gap-2 mb-6">
                   <div className="flex items-center gap-2">
                     <Wallet className="h-5 w-5 text-primary" />
@@ -514,7 +521,7 @@ export default function AccountSettings() {
               </motion.div>
 
               {/* ── Reviews ── */}
-              <div className="bg-card border border-border/40 rounded-2xl p-6 shadow-sm">
+              <div id="mis-resenas" className="scroll-mt-24 border-b border-border pb-7">
                 <div className="flex items-center justify-between mb-6">
                   <h2 className="text-lg font-bold flex items-center gap-2">
                     <Star className="h-5 w-5 fill-primary text-primary" />
@@ -541,6 +548,7 @@ export default function AccountSettings() {
 
             </div>
           </div>
+          </div></div>
         </motion.div>
       </div>
     </div>

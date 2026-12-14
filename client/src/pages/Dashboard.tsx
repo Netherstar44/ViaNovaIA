@@ -63,14 +63,14 @@ function KpiCard({ icon: Icon, label, value, hint, accent = "text-primary", dang
   icon: any; label: string; value: string; hint?: string; accent?: string; danger?: boolean;
 }) {
   return (
-    <div className={`rounded-2xl p-5 ${danger ? "border border-red-500/30 bg-red-500/5" : "glass-card"}`}>
+    <div className={`min-w-0 border-t border-border py-4 ${danger ? "text-destructive" : ""}`}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">{label}</p>
-          <p className={`mt-2 text-2xl font-extrabold tracking-tight ${danger ? "text-red-400" : "text-foreground"}`}>{value}</p>
+          <p className={`mt-2 break-words text-xl font-bold tabular-nums tracking-tight ${danger ? "text-red-400" : "text-foreground"}`}>{value}</p>
           {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
         </div>
-        <div className={`rounded-xl bg-secondary/40 p-2.5 ${accent}`}>
+        <div className={`shrink-0 ${accent}`}>
           <Icon className="h-5 w-5" />
         </div>
       </div>
@@ -112,7 +112,7 @@ function StatusBadge({ status }: { status: string }) {
     reserved_temp: "bg-yellow-500/10 text-yellow-400 border-yellow-500/20",
   };
   return (
-    <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${map[status] || "border-border/50 bg-secondary/30 text-muted-foreground"}`}>
+    <span className={`inline-flex rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${map[status] || "border-border/50 bg-secondary/30 text-muted-foreground"}`}>
       {status}
     </span>
   );
@@ -229,10 +229,10 @@ export default function Dashboard() {
   }, [availableRoles, overview, role]);
 
   const title = view === "general"
-    ? "Dashboard general"
-    : scope === "consumer" ? "Panel del Viajero" : scope === "admin" ? "Panel SaaS Global" : `Panel de Negocio · ${roleLabel}`;
+    ? "Resumen de actividad"
+    : scope === "consumer" ? "Panel del Viajero" : scope === "admin" ? "Panel SaaS Global" : `Mi empresa · ${roleLabel}`;
   const subtitle = view === "general"
-    ? "Métricas consolidadas de todos los roles de tu cuenta: ingresos, gastos, viajeros, inventario y actividad."
+    ? "Ingresos, gastos, reservas e inventario de tus perfiles."
     : scope === "consumer"
       ? "Tus compras, reservas, viajes, nivel de fidelidad y recomendaciones personalizadas."
       : scope === "admin"
@@ -401,50 +401,32 @@ export default function Dashboard() {
     <div className="min-h-screen bg-background text-foreground">
       <Navbar />
 
-      <div className="border-b border-border/40 bg-gradient-to-br from-primary/10 via-background to-background">
+      <div className="border-b border-border">
         <div className="container max-w-7xl px-4 py-8">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <div className="mb-3 flex flex-wrap items-center gap-2">
-                {view === "general" ? (
-                  <>
-                    <span className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
-                      <LayoutDashboard className="h-3.5 w-3.5" /> Cuenta completa
-                    </span>
-                    <span className="rounded-full border border-border/50 bg-secondary/30 px-3 py-1 text-[11px] font-medium text-muted-foreground">
-                      Vista general
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
-                      <RoleIcon className="h-3.5 w-3.5" /> {roleLabel}
-                    </span>
-                    <span className="rounded-full border border-border/50 bg-secondary/30 px-3 py-1 text-[11px] font-medium text-muted-foreground">
-                      {scope === "consumer" ? "Vista consumidor" : scope === "admin" ? "Vista SaaS" : "Vista empresario"}
-                    </span>
-                  </>
-                )}
+              <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary-ink">
+                {view === "general" ? <><LayoutDashboard className="size-4" />Mi cuenta</> : <><RoleIcon className="size-4" />{roleLabel}</>}
               </div>
               <h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">{title}</h1>
               <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{subtitle}</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="sm" onClick={refreshCurrent} disabled={activeIsFetching} className="gap-2 rounded-xl">
+              <Button variant="ghost" size="sm" onClick={refreshCurrent} disabled={activeIsFetching} className="min-h-10 gap-2 rounded-lg">
                 {activeIsFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                 Actualizar
               </Button>
-              <Button variant="outline" size="sm" onClick={exportCsv} disabled={!data} className="gap-2 rounded-xl">
-                <Download className="h-4 w-4" /> CSV simple
+              <Button variant="ghost" size="sm" onClick={exportCsv} disabled={!data} className="min-h-10 gap-2 rounded-lg">
+                <Download className="h-4 w-4" /> CSV
               </Button>
-              <Button size="sm" onClick={openExportDialog} className="gap-2 rounded-xl bg-primary font-bold text-black">
+              <Button size="sm" onClick={openExportDialog} className="min-h-10 gap-2 rounded-lg bg-primary font-semibold text-primary-foreground">
                 <FileSpreadsheet className="h-4 w-4" /> Exportar Excel
               </Button>
-              <Button variant="outline" size="sm" onClick={() => setLocation("/payments")} className="gap-2 rounded-xl">
+              <Button variant="ghost" size="sm" onClick={() => setLocation("/payments")} className="min-h-10 gap-2 rounded-lg">
                 <Wallet className="h-4 w-4" /> Pagos
               </Button>
-              <Button variant="outline" size="sm" onClick={() => setLocation(quickAction.path)} className="gap-2 rounded-xl">
+              <Button variant="ghost" size="sm" onClick={() => setLocation(quickAction.path)} className="min-h-10 gap-2 rounded-lg">
                 <quickAction.icon className="h-4 w-4" /> {quickAction.label}
               </Button>
             </div>
@@ -452,27 +434,27 @@ export default function Dashboard() {
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-1 rounded-xl border border-border/50 bg-secondary/20 p-1">
+              <div className="flex flex-wrap items-center gap-4 border-b border-border">
                 <button
                   onClick={() => setView("general")}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${view === "general" ? "bg-primary text-black" : "text-muted-foreground hover:text-foreground"}`}
+                  className={`inline-flex items-center gap-1.5 min-h-11 border-b-2 px-1 text-sm font-semibold transition-colors ${view === "general" ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
                 >
                   <LayoutDashboard className="h-3.5 w-3.5" /> General
                 </button>
                 <button
                   onClick={() => setView("role")}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${view === "role" ? "bg-primary text-black" : "text-muted-foreground hover:text-foreground"}`}
+                  className={`inline-flex items-center gap-1.5 min-h-11 border-b-2 px-1 text-sm font-semibold transition-colors ${view === "role" ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
                 >
                   <RoleIcon className="h-3.5 w-3.5" /> {roleLabel}
                 </button>
               </div>
 
-              <div className="flex items-center gap-1 rounded-xl border border-border/50 bg-secondary/20 p-1">
+              <div className="flex flex-wrap items-center gap-4 border-b border-border">
                 {([7, 30, 90] as Range[]).map((option) => (
                   <button
                     key={option}
                     onClick={() => setDays(option)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${days === option ? "bg-primary text-black" : "text-muted-foreground hover:text-foreground"}`}
+                    className={`min-h-11 border-b-2 px-1 text-sm font-semibold transition-colors ${days === option ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
                   >
                     {option} días
                   </button>
@@ -480,33 +462,13 @@ export default function Dashboard() {
               </div>
             </div>
 
-            {userRoles.length > 1 && (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Cambiar rol:</span>
-                {userRoles.map((roleOption) => {
-                  const Icon = ROLE_ICONS[roleOption] || User;
-                  const active = roleOption === role;
-                  return (
-                    <button
-                      key={roleOption}
-                      onClick={() => {
-                        setView("role");
-                        void handleRoleSwitch(roleOption);
-                      }}
-                      disabled={active || !!switching}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-all ${
-                        active
-                          ? "border-primary/40 bg-primary/15 text-primary"
-                          : "border-border/50 bg-secondary/20 text-muted-foreground hover:border-primary/30 hover:text-foreground"
-                      } disabled:cursor-default`}
-                    >
-                      {switching === roleOption ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Icon className="h-3.5 w-3.5" />}
-                      {ROLE_LABELS[roleOption] || roleOption}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            {userRoles.length > 1 && <label className="flex items-center gap-3 text-sm font-medium">
+              Perfil activo
+              <select value={role} disabled={!!switching} className="h-11 rounded-lg border border-border bg-background px-3"
+                onChange={event => { setView("role"); void handleRoleSwitch(event.target.value as UserRole); }}>
+                {userRoles.map(r => <option key={r} value={r}>{ROLE_LABELS[r] || r}</option>)}
+              </select>
+            </label>}
           </div>
         </div>
       </div>
@@ -546,7 +508,7 @@ export default function Dashboard() {
                     {overviewReports.map((report: any) => {
                       const Icon = ROLE_ICONS[report.role] || User;
                       return (
-                        <span key={report.role} className="inline-flex items-center gap-1.5 rounded-full border border-border/50 bg-secondary/20 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+                        <span key={report.role} className="inline-flex items-center gap-1.5 border-l border-border pl-3 text-xs font-medium text-muted-foreground">
                           <Icon className="h-3.5 w-3.5" /> {report.label}
                           {report.businessName && <span className="text-muted-foreground/60">· {report.businessName}</span>}
                         </span>
@@ -933,7 +895,7 @@ export default function Dashboard() {
                               <p className="truncate text-sm font-semibold">{product.name}</p>
                               <p className="text-[11px] text-muted-foreground">{product.provider_username ? `@${product.provider_username}` : product.role_category}</p>
                             </div>
-                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${Number(product.stock) === 0 ? "bg-red-500/15 text-red-400" : "bg-yellow-500/15 text-yellow-400"}`}>
+                            <span className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold ${Number(product.stock) === 0 ? "bg-red-500/15 text-red-400" : "bg-yellow-500/15 text-yellow-400"}`}>
                               {Number(product.stock) === 0 ? "AGOTADO" : `${product.stock} uds`}
                             </span>
                           </div>

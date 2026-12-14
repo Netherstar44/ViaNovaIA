@@ -96,16 +96,16 @@ export default function ProviderCalendar({ services }: ProviderCalendarProps) {
   const slotsForSelectedDate = slots.filter(s => {
     if (!date) return false;
     const sDate = new Date(s.startTime);
-    return sDate.getDate() === date.getDate() && sDate.getMonth() === date.getMonth();
+    return sDate.getDate() === date.getDate() && sDate.getMonth() === date.getMonth() && sDate.getFullYear() === date.getFullYear();
   });
 
   return (
-    <div className="grid md:grid-cols-2 gap-6 mt-8">
+    <div className="grid items-start gap-8 md:grid-cols-2 [&_section]:min-w-0">
       {/* Columna Izquierda: Calendario y Selección */}
       <div className="space-y-6">
-        <Card className="border-white/10">
+        <Card className="rounded-none border-0 border-b border-border bg-transparent pb-6 shadow-none [&>div]:px-0">
           <CardHeader>
-            <CardTitle className="text-xl">Selecciona tu Servicio</CardTitle>
+            <CardTitle className="text-xl">Servicio</CardTitle>
             <CardDescription>¿A qué servicio le vas a asignar disponibilidad?</CardDescription>
           </CardHeader>
           <CardContent>
@@ -127,9 +127,9 @@ export default function ProviderCalendar({ services }: ProviderCalendarProps) {
         </Card>
 
         {selectedServiceId && (
-          <Card className="border-white/10 flex flex-col items-center">
+          <Card className="rounded-none border-0 border-b border-border bg-transparent pb-6 shadow-none [&>div]:px-0 flex flex-col items-center">
              <CardHeader className="w-full">
-              <CardTitle className="text-xl">Fecha de Disponibilidad</CardTitle>
+              <CardTitle className="text-xl">Fecha</CardTitle>
              </CardHeader>
              <CardContent>
                <Calendar
@@ -137,7 +137,7 @@ export default function ProviderCalendar({ services }: ProviderCalendarProps) {
                 selected={date}
                 onSelect={setDate}
                 locale={es}
-                className="rounded-xl border border-white/10 bg-background/50 shadow-inner"
+                className="p-0"
               />
              </CardContent>
           </Card>
@@ -147,7 +147,7 @@ export default function ProviderCalendar({ services }: ProviderCalendarProps) {
       {/* Columna Derecha: Formulario y Lista de Slots */}
       {selectedServiceId && date && (
         <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="space-y-6">
-          <Card className="border-white/10">
+          <Card className="rounded-none border-0 border-b border-border bg-transparent pb-6 shadow-none [&>div]:px-0">
             <CardHeader>
               <CardTitle className="text-xl flex items-center gap-2">
                 <CalendarDays className="h-5 w-5 text-primary" />
@@ -196,9 +196,9 @@ export default function ProviderCalendar({ services }: ProviderCalendarProps) {
             </CardContent>
           </Card>
 
-          <Card className="border-white/10">
+          <Card className="rounded-none border-0 border-b border-border bg-transparent pb-6 shadow-none [&>div]:px-0">
             <CardHeader>
-              <CardTitle className="text-lg">Horarios Registrados</CardTitle>
+              <CardTitle className="text-lg">Horarios registrados</CardTitle>
             </CardHeader>
             <CardContent>
               {loading ? (

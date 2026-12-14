@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
 import Navbar from "@/components/Navbar";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,7 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import ProviderCalendar from "@/components/ProviderCalendar";
 
 export default function ProviderDashboard() {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, loading } = useAuth();
   const [_, setLocation] = useLocation();
   const { toast } = useToast();
 
@@ -72,8 +71,8 @@ export default function ProviderDashboard() {
   const isBlockedRole = !isAuthenticated || !user || user.role === 'traveler' || user.role === 'admin';
 
   useEffect(() => {
-    if (isBlockedRole) setLocation(user?.role === "admin" ? "/admin" : "/");
-  }, [isBlockedRole, user?.role, setLocation]);
+    if (!loading && isBlockedRole) setLocation(user?.role === "admin" ? "/admin" : "/");
+  }, [loading, isBlockedRole, user?.role, setLocation]);
 
   if (isBlockedRole) return null;
 
@@ -90,9 +89,9 @@ export default function ProviderDashboard() {
 
   const getRoleTitle = () => {
     switch (user?.role) {
-      case 'hotel': return 'Gestión del Hotel';
-      case 'restaurant': return 'Gestión del Restaurante';
-      case 'recreation': return 'Gestión de Sitio Recreativo';
+      case 'hotel': return 'Panel de alojamiento';
+      case 'restaurant': return 'Mi restaurante';
+      case 'recreation': return 'Mis experiencias';
       case 'taxi': return 'Perfil de Conductor';
       case 'translator': return 'Panel de Traductor';
       default: return 'Panel de Control';
@@ -134,70 +133,41 @@ export default function ProviderDashboard() {
     <div className="min-h-screen bg-background relative overflow-hidden font-sans text-foreground">
       <Navbar />
       
-      {/* Background Orbs */}
-      <div className="absolute top-0 left-0 w-[500px] h-[500px] bg-primary/20 rounded-full blur-[120px] -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
-      <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-secondary/30 rounded-full blur-[150px] translate-x-1/3 translate-y-1/3 pointer-events-none" />
-
       <motion.main 
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6 }}
-        className="container mx-auto px-4 py-12 max-w-5xl relative z-10"
+        transition={{ duration: 0.25 }}
+        className="container mx-auto px-4 pt-8 pb-32 max-w-6xl relative z-10"
       >
-        <div className="glass-panel flex flex-col md:flex-row items-start md:items-center justify-between gap-6 mb-12 p-8 rounded-[2rem]">
-          <div className="flex items-center gap-5">
-            <div className="p-4 bg-gradient-to-br from-secondary/80 to-background rounded-2xl shadow-inner border border-border/40 relative overflow-hidden group">
-              <div className="absolute inset-0 bg-primary/20 opacity-0 group-hover:opacity-100 transition-opacity" />
-              <div className="relative z-10 scale-125">{getRoleIcon()}</div>
-            </div>
-            <div>
-              <h1 className="text-4xl font-heading font-extrabold tracking-tight text-foreground mb-1 drop-shadow-md">
-                {getRoleTitle()}
-              </h1>
-              <p className="text-lg text-muted-foreground font-medium">Administra tu presencia en ViaNova</p>
-            </div>
-          </div>
-          <Button onClick={handleSave} className="h-14 px-8 rounded-xl bg-primary text-black font-bold shadow-[0_0_20px_rgba(255,215,0,0.3)] hover:shadow-[0_0_30px_rgba(255,215,0,0.5)] transition-all flex gap-3 text-lg items-center">
-            <Save className="h-5 w-5" /> Guardar y Publicar
-          </Button>
-        </div>
-
+        <header className="mb-6">
+          <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary-ink [&_svg]:size-5 [&_svg]:text-current">{getRoleIcon()} Mi empresa</p>
+          <h1 className="font-heading text-3xl font-bold tracking-tight sm:text-4xl">{getRoleTitle()}</h1>
+        </header>
         <Tabs defaultValue="profile" className="w-full">
-          <TabsList className="glass-pill grid w-full grid-cols-2 max-w-md mx-auto mb-8 p-1 rounded-xl">
-            <TabsTrigger value="profile" className="rounded-lg data-[state=active]:bg-primary data-[state=active]:text-black text-muted-foreground">
-              <Settings className="w-4 h-4 mr-2" /> Mi Negocio
-            </TabsTrigger>
-            <TabsTrigger value="calendar" className="rounded-lg data-[state=active]:bg-primary data-[state=active]:text-black text-muted-foreground">
-              <CalendarIcon className="w-4 h-4 mr-2" /> Disponibilidad
-            </TabsTrigger>
+          <TabsList className="mb-8 flex h-auto justify-start gap-6 rounded-none border-b border-border bg-transparent p-0">
+            {([["profile", "Publicaciones", Settings], ["calendar", "Disponibilidad", CalendarIcon]] as const).map(([key, label, Icon]) =>
+              <TabsTrigger key={key} value={key} className="min-h-12 flex-none gap-2 rounded-none border-0 border-b-2 border-transparent px-0 text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none">
+                <Icon className="size-4" />{label}
+              </TabsTrigger>
+            )}
           </TabsList>
-
           <TabsContent value="profile" className="mt-0">
-            <div className="grid gap-6 md:grid-cols-2">
+            <div className="grid items-start gap-10 lg:grid-cols-[1.45fr_1fr]">
               {/* Profile Info Form */}
               <motion.div 
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: 0.2 }}
-                className="md:col-span-2"
+                className="min-w-0"
               >
-                <Card className="glass-card border-border/50 rounded-[2rem] overflow-hidden">
-                  <CardHeader className="bg-gradient-to-b from-secondary/30 to-transparent pb-8 pt-8 px-8 border-b border-border/40">
-                    <CardTitle className="text-2xl font-bold flex items-center gap-3">
-                      <Building2 className="text-primary w-6 h-6" /> Información del Servicio
-                    </CardTitle>
-                    <CardDescription className="text-base text-muted-foreground">
-                      Configura cómo verán los viajeros tu negocio en el mapa y en el buscador con IA.
-                    </CardDescription>
-                  </CardHeader>
-                  <form onSubmit={handleSave}>
-                    <CardContent className="space-y-6 p-8">
+                <h2 className="mb-4 text-xl font-semibold tracking-tight">Nueva publicación</h2>
+                <form onSubmit={handleSave} className="space-y-5">
                       {/* Image Upload Banner */}
-                      <div className="w-full relative rounded-2xl overflow-hidden bg-secondary/30 border-2 border-dashed border-border/50 group h-48 sm:h-64 flex flex-col items-center justify-center transition-all hover:border-primary/50 cursor-pointer"
+                      <button type="button" aria-label="Elegir foto principal" className="w-full relative rounded-2xl overflow-hidden bg-secondary/30 border-2 border-dashed border-border/50 group h-48 sm:h-64 flex flex-col items-center justify-center transition-all hover:border-primary/50 cursor-pointer"
                            onClick={() => {
                              const input = document.createElement('input');
                              input.type = 'file';
-                             input.accept = 'image/*';
+                             input.accept = 'image/jpeg,image/png';
                              input.onchange = async () => {
                                if (!input.files || input.files.length === 0) return;
                                const file = input.files[0];
@@ -217,28 +187,27 @@ export default function ProviderDashboard() {
                             <div className="absolute inset-0 bg-black/40 group-hover:bg-black/60 transition-colors" />
                             <div className="relative z-10 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center text-white">
                                <Camera className="w-10 h-10 mb-2" />
-                               <span className="liquid-glass-chip font-semibold px-4 py-2 rounded-full">Cambiar Imagen</span>
+                               <span className="font-semibold px-4 py-2">Cambiar Imagen</span>
                             </div>
                           </>
                         ) : (
                           <div className="flex flex-col items-center gap-3 text-muted-foreground group-hover:text-foreground transition-colors">
-                            <div className="p-4 bg-background/50 rounded-full shadow-inner ring-1 ring-border/40">
+                            <div className="text-primary-ink">
                               <ImageIcon className="h-8 w-8" />
                             </div>
-                            <span className="font-medium text-lg">Subir Foto Principal</span>
-                            <span className="text-xs opacity-60 bg-secondary/70 px-3 py-1 rounded-full">Formatos recomendados: HD, 16:9, JPG/PNG</span>
+                            <span className="font-medium text-lg">Subir foto principal</span>
+                            <span className="text-xs">JPG o PNG · Formato horizontal 16:9</span>
                           </div>
                         )}
-                      </div>
-
-                      <div className="grid md:grid-cols-2 gap-6 mt-6">
-                        <div className="grid gap-2 col-span-2">
-                          <Label htmlFor="name" className="text-muted-foreground font-semibold tracking-wide text-sm uppercase">Nombre del Servicio</Label>
-                          <Input id="name" value={name} onChange={(e) => setName(e.target.value)} className="bg-background/50 h-14 rounded-xl border-border/50 text-lg focus:ring-primary/50 transition-all font-medium" />
+                      </button>
+                      <div className="grid gap-5 sm:grid-cols-2">
+                        <div className="grid min-w-0 gap-2 sm:col-span-2">
+                          <Label htmlFor="name" className="text-sm font-semibold">Nombre del servicio</Label>
+                          <Input id="name" value={name} onChange={(e) => setName(e.target.value)} className="bg-background/50 h-12 rounded-lg border-border/50 text-lg focus:ring-primary/50 transition-all font-medium" />
                         </div>
                         
-                        <div className="grid gap-2 col-span-2">
-                          <Label htmlFor="description" className="text-muted-foreground font-semibold tracking-wide text-sm uppercase">Descripción Atractiva</Label>
+                        <div className="grid min-w-0 gap-2 sm:col-span-2">
+                          <Label htmlFor="description" className="text-sm font-semibold">Descripción</Label>
                           <Textarea 
                             id="description" 
                             className="min-h-[140px] bg-background/50 rounded-xl border-border/50 text-base focus:ring-primary/50 transition-all resize-none p-4" 
@@ -248,90 +217,33 @@ export default function ProviderDashboard() {
                           />
                         </div>
 
-                        <div className="grid gap-2">
-                          <Label htmlFor="contact" className="text-muted-foreground font-semibold tracking-wide text-sm uppercase">Teléfono / WhatsApp</Label>
-                          <Input id="contact" type="tel" value={contact} onChange={(e) => setContact(e.target.value)} className="bg-background/50 h-14 rounded-xl border-border/50" />
+                        <div className="grid min-w-0 gap-2">
+                          <Label htmlFor="contact" className="text-sm font-semibold">Teléfono / WhatsApp</Label>
+                          <Input id="contact" type="tel" value={contact} onChange={(e) => setContact(e.target.value)} className="bg-background/50 h-12 rounded-lg border-border/50" />
                         </div>
                         
-                        <div className="grid gap-2">
-                          <Label htmlFor="location" className="text-muted-foreground font-semibold tracking-wide text-sm uppercase">Dirección Física</Label>
+                        <div className="grid min-w-0 gap-2">
+                          <Label htmlFor="location" className="text-sm font-semibold">Dirección</Label>
                           <div className="relative">
-                            <Input id="location" value={locationText} onChange={(e) => setLocationText(e.target.value)} className="pl-12 bg-background/50 h-14 rounded-xl border-border/50 text-base" />
+                            <Input id="location" value={locationText} onChange={(e) => setLocationText(e.target.value)} className="pl-12 bg-background/50 h-12 rounded-lg border-border/50 text-base" />
                             <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-primary" />
                           </div>
                         </div>
 
-                        <div className="grid gap-2">
-                          <Label htmlFor="lat" className="text-muted-foreground font-semibold tracking-wide text-sm uppercase">Latitud (GPS)</Label>
+                        <div className="grid min-w-0 gap-2">
+                          <Label htmlFor="lat" className="text-sm font-semibold">Latitud (GPS)</Label>
                           <Input id="lat" value={locationLat} onChange={(e) => setLocationLat(e.target.value)} className="bg-background/50 h-12 rounded-xl border-border/50 font-mono text-sm" />
                         </div>
-                        <div className="grid gap-2">
-                          <Label htmlFor="lng" className="text-muted-foreground font-semibold tracking-wide text-sm uppercase">Longitud (GPS)</Label>
+                        <div className="grid min-w-0 gap-2">
+                          <Label htmlFor="lng" className="text-sm font-semibold">Longitud (GPS)</Label>
                           <Input id="lng" value={locationLng} onChange={(e) => setLocationLng(e.target.value)} className="bg-background/50 h-12 rounded-xl border-border/50 font-mono text-sm" />
                         </div>
                       </div>
-                    </CardContent>
-                  </form>
-                </Card>
+                  <Button type="submit" className="h-12 w-full gap-2 rounded-xl px-6 sm:w-auto"><Save className="size-4" />Guardar y publicar</Button>
+                </form>
               </motion.div>
-
-              <motion.div 
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.3 }}
-                className="flex flex-col gap-6"
-              >
-                {/* Stats / Extra Info */}
-                <Card className="glass-card border-border/50 rounded-[2rem] overflow-hidden">
-                  <CardHeader className="bg-gradient-to-r from-success/5 to-transparent border-b border-border/40 pb-4">
-                    <CardTitle className="text-xl">Estado de la Cuenta</CardTitle>
-                  </CardHeader>
-                  <CardContent className="pt-6">
-                    <div className="flex items-center gap-4 mb-4 bg-background/50 p-4 rounded-xl border border-border/40">
-                      <div className="relative flex h-4 w-4">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-4 w-4 bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.6)]"></span>
-                      </div>
-                      <span className="text-base font-semibold tracking-wide">Cuenta de proveedor</span>
-                    </div>
-                    <p className="text-sm text-muted-foreground leading-relaxed font-light">
-                      Apareces en búsquedas de IA y mapas de viajeros en la categoría 
-                      <strong className="text-primary capitalize bg-primary/10 px-2 py-0.5 rounded ml-1"> {user?.role}</strong>.
-                    </p>
-                  </CardContent>
-                </Card>
-
-                <Card className="glass-card border-border/50 rounded-[2rem]">
-                   <CardHeader className="border-b border-border/40 pb-4">
-                     <CardTitle className="text-xl">Métricas de Alto Impacto</CardTitle>
-                   </CardHeader>
-                   <CardContent className="space-y-5 pt-6">
-                     <div className="flex justify-between items-center bg-background/30 p-4 rounded-xl">
-                       <span className="text-sm font-medium text-muted-foreground">Vistas de Perfil (Mes)</span>
-                        <span className="text-sm text-muted-foreground">Sin medición</span>
-                     </div>
-                     <div className="flex justify-between items-center bg-background/30 p-4 rounded-xl">
-                       <span className="text-sm font-medium text-muted-foreground">Contactos generados</span>
-                       <span className="text-sm text-muted-foreground">Sin medición</span>
-                     </div>
-                   </CardContent>
-                </Card>
-              </motion.div>
-
-              {/* Services List */}
-              <motion.div 
-                initial={{ opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4 }}
-                className="md:col-span-2 mt-4"
-              >
-                <Card className="glass-card border-border/50 rounded-[2rem] overflow-hidden">
-                  <CardHeader className="bg-gradient-to-r from-primary/10 to-transparent border-b border-border/40">
-                    <CardTitle className="text-2xl font-bold flex gap-2 items-center">
-                       <Save className="w-5 h-5 text-primary" /> Historial de Publicaciones
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="p-8">
+              <section className="min-w-0 border-t border-border pt-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+                <h2 className="mb-4 text-xl font-semibold tracking-tight">Mis publicaciones</h2>
                     {servicesLoading ? (
                       <div className="flex items-center justify-center gap-2 py-12 text-base text-muted-foreground">
                         <Loader2 className="h-5 w-5 animate-spin text-primary" /> Cargando tus publicaciones...
@@ -345,13 +257,13 @@ export default function ProviderDashboard() {
                         </Button>
                       </div>
                     ) : services.length === 0 ? (
-                      <div className="text-base text-muted-foreground text-center py-12 bg-background/30 rounded-2xl border border-dashed border-border/50">
-                        Aún no publicas tu vitrina al mundo. Completa el formulario y guárdalo.
+                      <div className="border-y border-border py-6 text-sm leading-relaxed text-muted-foreground">
+                        Tu primera publicación aparecerá aquí cuando la guardes.
                       </div>
                     ) : (
-                      <div className="grid sm:grid-cols-2 gap-4">
+                      <div className="divide-y divide-border">
                         {services.map((s) => (
-                          <div key={s.id} className="flex items-center justify-between rounded-2xl border border-border/50 p-4 bg-background/60 hover:bg-background/80 transition-all hover:border-primary/50 group">
+                          <div key={s.id} className="flex items-center py-4 [overflow-wrap:anywhere]">
                             <div className="flex items-center gap-4">
                               {s.imageUrl ? (
                                 <img src={s.imageUrl} alt={s.name} className="h-16 w-16 rounded-xl object-cover border border-border/40 shadow-md group-hover:scale-110 transition-transform" />
@@ -362,16 +274,14 @@ export default function ProviderDashboard() {
                               )}
                               <div>
                                 <div className="font-bold text-lg text-foreground group-hover:text-primary transition-colors">{s.name}</div>
-                                <div className="text-sm font-medium text-primary mt-0.5">{s.category} • {s.rating || '-'} ★</div>
+                                <div className="text-sm font-medium text-muted-foreground mt-0.5">{s.category} • {s.rating || '-'} ★</div>
                               </div>
                             </div>
                           </div>
                         ))}
                       </div>
                     )}
-                  </CardContent>
-                </Card>
-              </motion.div>
+              </section>
             </div>
           </TabsContent>
 
