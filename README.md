@@ -21,7 +21,7 @@
 
 Plataforma full-stack de turismo y comercio local para Colombia. ViaNovaIA conecta viajeros con hoteles, restaurantes, experiencias de recreación, taxistas y traductores, e integra un asistente de viaje con IA, una red social, un marketplace con órdenes y paneles analíticos por rol.
 
-El repositorio contiene una SPA React, una API Express ejecutable en Node.js o Cloudflare Workers, una base de datos PostgreSQL (Neon), una app Android empaquetada con Capacitor y un prototipo móvil independiente en Expo.
+El repositorio contiene una SPA React, una API Express ejecutable en Node.js o Cloudflare Workers, una base de datos PostgreSQL (Neon), una [aplicación Android nativa en Kotlin](android/native/README.md) en pruebas, el paquete anterior de Capacitor y un prototipo independiente en Expo.
 
 > Revisión web local del 13 de diciembre de 2026. Los resultados corresponden al código del repositorio. El despliegue, las integraciones externas y Android requieren verificación independiente.
 
@@ -98,7 +98,7 @@ El repositorio contiene una SPA React, una API Express ejecutable en Node.js o C
 | SEO técnico | Operativo | 4 guías prerenderizadas, metadatos por ruta, JSON-LD, `robots.txt`, `sitemap.xml`, `llms.txt`, canonical único y `noindex` en rutas privadas. |
 | PWA | Parcial | Instalable, push y shell offline de assets. No hay cola de mutaciones ni datos privados disponibles sin red. |
 | Voz (TTS) | Operativo | Función serverless `api/tts.py` con Edge TTS, JWT y lista blanca de voces. |
-| Móvil | Prototipo | APK debug Android vía Capacitor distribuido como release; app Expo separada para pruebas nativas. Sin publicación en tiendas. |
+| Móvil | Prototipo | APK de prueba Kotlin en `android/native/`. La versión anterior de Capacitor sigue disponible durante la migración. Sin publicación en tiendas. |
 
 ### Flujos principales
 
@@ -167,7 +167,7 @@ Corte: **7 de noviembre de 2026**. Escala usada: **Operativo** = flujo principal
 
 - **Cloudflare Workers** (`wrangler.jsonc`, `server/worker.ts`) con assets estáticos y fallback SPA
 - **Vercel** (`vercel.json`) con funciones en `api/`
-- **Capacitor 8** para Android (`android/`)
+- **Kotlin 2.2.10** y vistas Android para el cliente nativo (`android/native/`). Capacitor 8 se conserva en `android/app/` durante la transición.
 - **Expo 54 / React Native 0.81** en `mobile/` (prototipo separado)
 - **Capa SEO de build:** `shared/seo-content.ts` + `vite-plugin-seo-pages.ts` generan HTML prerenderizado, metadatos y `sitemap.xml`
 - **PWA:** `client/public/manifest.json` + `client/public/sw.js` (shell offline, cache de assets y push)
@@ -1194,7 +1194,7 @@ ViaNovaIA aspira a ser el **sistema operativo de viajes locales de Colombia**: u
 
 La integración facial de desarrollo, sus límites y requisitos están en [docs/identity-verification.md](docs/identity-verification.md). No hay umbral de reconocimiento habilitado sin calibración ni cambios automáticos de producción.
 
-La sección está al principio de `/settings`, accesible desde el menú de cuenta → **Verificación facial**. El piloto experimental permite a cualquier cuenta autenticada autorizar la prueba y elegir **Añadir mi rostro al piloto** cuando el servidor dispone de motor y cifrado. El resultado no concede acceso ni acreditación oficial. En el piloto, sigue las flechas y mantén cada posición para capturar automáticamente. Si la guía tarda, puedes confirmar manualmente. Después de la aprobación documental, vuelve a **Verificar con cámara**. La vista previa local de cámara funciona incluso si el servicio de identidad no está disponible. El registro requiere consentimiento específico, configuración del servidor y calibración; la revisión manual permite verificar sin biometría. La migración aditiva de identidad se aplicó a la base configurada con autorización escrita; la clave generada en `.env` local debe configurarse también en el entorno de Vercel, sin compartirla ni subirla al repositorio.
+La sección está al principio de `/settings`, accesible en **Configuración de cuenta → Verificación facial**. El piloto experimental permite a cualquier cuenta autenticada autorizar la prueba y elegir **Añadir mi rostro al piloto** cuando el servidor dispone de motor y cifrado. El resultado no concede acceso ni acreditación oficial. En el piloto, sigue las flechas y mantén cada posición para capturar automáticamente. Si la guía tarda, puedes confirmar manualmente. Después de la aprobación documental, vuelve a **Verificar con cámara**. La vista previa local de cámara funciona incluso si el servicio de identidad no está disponible. El registro requiere consentimiento específico, configuración del servidor y calibración; la revisión manual permite verificar sin biometría. La migración aditiva de identidad se aplicó a la base configurada con autorización escrita; la clave generada en `.env` local debe configurarse también en el entorno de Vercel, sin compartirla ni subirla al repositorio.
 
 El diagnóstico, la captura y la evidencia del visor esférico están en [docs/spherical-capture.md](docs/spherical-capture.md). Las zonas no capturadas se declaran; una imagen 2:1 no demuestra por sí sola cobertura completa.
 
