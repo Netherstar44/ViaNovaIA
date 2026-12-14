@@ -1,0 +1,45 @@
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.2'
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.10'
+    }
+}
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+android {
+    namespace 'com.vianova.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.vianova.app'
+        minSdk 24
+        targetSdk 36
+        versionCode 2
+        versionName '1.1'
+    }
+    buildTypes { debug { applicationIdSuffix '.nativepreview' } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+kotlin { jvmToolchain(17) }
+dependencies { testImplementation 'junit:junit:4.13.2' }
+
+// Use the project's original artwork. No JS bundle or WebView in the APK.
+tasks.register('brandAssets', Copy) {
+    from('../../client/src/assets/vianova-mark.webp') { rename { 'vianova_mark.webp' } }
+    from('../../client/public/images/colombia/cocora-hero-900.webp') { rename { 'cocora.webp' } }
+    into layout.buildDirectory.dir('generated/vianova/res/drawable-nodpi')
+}
+android.sourceSets.main.res.srcDir(layout.buildDirectory.dir('generated/vianova/res'))
+preBuild.dependsOn brandAssets
+
+tasks.register('guideAssets', Exec) {
+    inputs.files('../../shared/seo-content.ts', 'guides.mjs')
+    outputs.file(layout.buildDirectory.file('generated/vianova/assets/guides.json'))
+    commandLine 'node', '--experimental-strip-types', 'guides.mjs'
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/vianova/assets'))
+preBuild.dependsOn guideAssets

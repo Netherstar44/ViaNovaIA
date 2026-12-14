@@ -1,0 +1,10 @@
+<resources>
+    <style name="ViaNova" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#946600</item>
+        <item name="android:windowBackground">#FAF9F5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#FAF9F5</item>
+        <item name="android:navigationBarColor">#171B22</item>
+    </style>
+</resources>
