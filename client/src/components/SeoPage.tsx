@@ -52,7 +52,7 @@ export default function SeoPage({ page }: { page: SeoPageData }) {
                 <span>{visual.kicker}</span>
               </nav>
 
-              <div className="mt-8 flex items-center gap-3 text-[10.5px] font-semibold uppercase tracking-[0.28em] text-primary-ink">
+              <div className="mt-8 flex items-center gap-3 text-sm font-semibold text-primary-ink">
                 <span aria-hidden="true" className="h-px w-8 bg-primary" />
                 {visual.kicker}
               </div>
@@ -109,7 +109,7 @@ export default function SeoPage({ page }: { page: SeoPageData }) {
               initial={reduce ? false : { opacity: 0, y: 22 }}
               animate={reduce ? undefined : { opacity: 1, y: 0 }}
               transition={{ duration: 0.8, ease: EASE, delay: 0.1 }}
-              className="relative m-0 overflow-hidden rounded-[28px] border border-border bg-muted shadow-[0_36px_80px_-46px_rgba(0,0,0,0.55)]"
+              className="relative m-0 overflow-hidden rounded-2xl bg-muted"
             >
               <div className="relative aspect-[4/5]">
                 <picture className="contents">
@@ -132,7 +132,7 @@ export default function SeoPage({ page }: { page: SeoPageData }) {
                 />
 
                 <div className="absolute inset-x-4 bottom-4 sm:inset-x-5 sm:bottom-5">
-                  <div className="rounded-[18px] border border-white/25 bg-black/55 px-5 py-4 text-white shadow-[0_18px_46px_-24px_rgba(0,0,0,0.75)]">
+                  <div className="border-l-2 border-primary bg-black/65 px-4 py-3 text-white">
                     <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-primary">
                       {visual.kicker}
                     </p>
@@ -272,7 +272,7 @@ export default function SeoPage({ page }: { page: SeoPageData }) {
               </ol>
             </nav>
 
-            <div className="overflow-hidden rounded-[22px] border border-border bg-card shadow-[0_28px_60px_-40px_rgba(0,0,0,0.55)]">
+            <div className="overflow-hidden border-y border-border">
               <div className="relative h-28">
                 <img
                   src={visual.thumb}

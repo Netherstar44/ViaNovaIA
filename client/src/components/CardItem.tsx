@@ -64,7 +64,7 @@ export default function CardItem({ item, onSelect, ratingOverride }: CardItemPro
               >
                 <DialogTitle className="sr-only">Visor de producto 3D</DialogTitle>
                  <Suspense fallback={<div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">Cargando visor…</div>}>
-                   <VRViewer mode="product" onClose={() => setVrMode(null)} modelUrl={item.modelUrl} modelCaption={item.name} />
+                   <VRViewer mode="product" modelUrl={item.modelUrl} modelCaption={item.name} />
                  </Suspense>
               </DialogContent>
             </Dialog>
@@ -93,7 +93,6 @@ export default function CardItem({ item, onSelect, ratingOverride }: CardItemPro
                  <Suspense fallback={<div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">Cargando visor…</div>}>
                    <VRViewer
                      mode="interior"
-                     onClose={() => setVrMode(null)}
                      panoramaUrl={item.panoramaUrl}
                      panoramaCaption={item.panoramaCaption ?? item.name}
                    />

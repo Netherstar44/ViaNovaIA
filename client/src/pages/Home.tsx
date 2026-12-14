@@ -559,7 +559,7 @@ export default function Home() {
               <CatalogImage src={selectedItem?.image} alt={selectedItem?.name} className="h-full w-full object-cover" />
 
               <div className="absolute left-4 top-5 z-20 sm:left-6 sm:top-6">
-                <Button variant="secondary" onClick={handleBackToLanding} className="glass-pill gap-2 rounded-full pl-3 pr-5 transition-all hover:scale-105 sm:pr-6">
+                <Button variant="secondary" onClick={handleBackToLanding} className="gap-2 rounded-lg pl-3 pr-5 transition-all hover:scale-105 sm:pr-6">
                   <ArrowLeft className="h-4 w-4" /> {t('home.back')}
                 </Button>
               </div>
@@ -569,10 +569,10 @@ export default function Home() {
 
               {/* Detail Panel */}
               <div className="flex w-full min-w-0 flex-col gap-6 md:w-[60%]">
-                <div className="glass-panel liquid-glass--refract rounded-3xl p-5 sm:p-8">
+                <div className="rounded-t-2xl bg-background px-4 pt-6 sm:px-7 sm:pt-8">
                   <div className="mb-4 flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <Badge className="mb-3 bg-primary text-black font-bold uppercase tracking-widest text-xs hover:bg-primary/90">
+                      <Badge className="mb-3 rounded-none border-0 bg-transparent p-0 text-sm font-semibold text-primary-ink hover:bg-transparent">
                         {selectedItem ? t(`categories.${selectedItem.category}`) : ''}
                       </Badge>
                       <h1 className="break-words text-balance text-3xl font-heading font-bold text-foreground sm:text-4xl md:text-5xl">{selectedItem?.name}</h1>
@@ -703,7 +703,7 @@ export default function Home() {
                           >
                             <DialogTitle className="sr-only">Visor de producto 3D</DialogTitle>
                             <Suspense fallback={<InlineLoader />}>
-                              <VRViewer mode="product" onClose={() => setVrMode(null)} modelUrl={selectedItem.modelUrl} modelCaption={selectedItem.name} />
+                              <VRViewer mode="product" modelUrl={selectedItem.modelUrl} modelCaption={selectedItem.name} />
                             </Suspense>
                           </DialogContent>
                         </Dialog>
@@ -726,7 +726,6 @@ export default function Home() {
                             <Suspense fallback={<InlineLoader />}>
                               <VRViewer
                                 mode="interior"
-                                onClose={() => setVrMode(null)}
                                 panoramaUrl={selectedItem.panoramaUrl}
                                 panoramaCaption={selectedItem.name}
                               />
@@ -749,7 +748,7 @@ export default function Home() {
 
               {/* Map View & Mini Explorer Panel */}
               <div className="flex w-full min-w-0 flex-col gap-6 md:w-[40%]">
-                <div id="detail-map" className="relative h-[320px] shrink-0 overflow-hidden rounded-3xl border border-border/50 bg-card shadow-xl sm:h-[400px]">
+                <div id="detail-map" className="relative h-[320px] shrink-0 overflow-hidden rounded-2xl border border-border bg-card sm:h-[400px]">
                   {detailMap || showTaxiPanel ? (
                     <Suspense fallback={<MapSkeleton />}>
                       <MapView
@@ -791,26 +790,26 @@ export default function Home() {
 
                 </div>
                 {related.length > 0 && (
-                <div className="glass-panel rounded-3xl p-6">
+                <div className="border-t border-border pt-6">
                   <h2 className="text-xl font-heading font-bold mb-4 flex items-center gap-2">
-                    <Star className="text-primary w-5 h-5 fill-primary" />
-                    Sugerencias Similares
+
+                    También te puede gustar
                   </h2>
-                  <div className="space-y-3">
+                  <div className="divide-y divide-border">
                     {related.map(item => (
                       <button
                         key={item.id}
                         onClick={() => handleItemClick(item)}
-                        className="flex w-full items-center gap-4 p-3 text-left rounded-2xl cursor-pointer transition-all duration-300 bg-card/50 hover:bg-card border border-transparent hover:border-border shadow-sm hover:shadow-md group"
+                        className="group flex w-full items-center gap-4 py-4 text-left"
                       >
-                        <div className="h-14 w-14 shrink-0 rounded-xl overflow-hidden shadow-inner">
+                        <div className="h-16 w-20 shrink-0 rounded-lg overflow-hidden">
                           <CatalogImage src={item.image} alt={item.name} className="h-full w-full object-cover group-hover:scale-110 transition-transform duration-500" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <h3 className="font-semibold text-foreground truncate group-hover:text-primary-ink transition-colors">
                             {item.name}
                           </h3>
-                          <p className="text-xs text-muted-foreground/80 truncate">
+                          <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
                             {item.description}
                           </p>
                         </div>

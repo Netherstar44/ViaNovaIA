@@ -1,5 +1,4 @@
 import { lazy, Suspense } from 'react';
-import { Button } from '@/components/ui/button';
 import { Loader2, PanelsTopLeft } from 'lucide-react';
 
 const Viewer360 = lazy(() =>
@@ -9,7 +8,6 @@ const Viewer3D = lazy(() => import('@/components/media/Viewer3D').then(module =>
 
 interface VRViewerProps {
   mode: 'product' | 'interior';
-  onClose: () => void;
   /** Equirectangular 2:1 panorama uploaded by the provider. */
   panoramaUrl?: string | null;
   panoramaCaption?: string;
@@ -22,23 +20,15 @@ interface VRViewerProps {
  * used by the product gallery. When the provider has not uploaded one yet we
  * say so instead of showing a fake room.
  */
-export default function VRViewer({ mode, onClose, panoramaUrl, panoramaCaption, modelUrl, modelCaption }: VRViewerProps) {
+export default function VRViewer({ mode, panoramaUrl, panoramaCaption, modelUrl, modelCaption }: VRViewerProps) {
   const hasPanorama = Boolean(panoramaUrl);
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden rounded-xl bg-black/90">
       <div className="relative z-30 flex shrink-0 flex-wrap items-center gap-2 bg-card px-3 py-3 pr-12 sm:px-4 sm:pr-14">
-        <div className="liquid-glass-chip flex items-center rounded-full px-3 py-1 text-xs text-[#1f1f1f]">
+        <div className="px-1 py-1 text-sm font-semibold text-foreground">
           {mode === 'product' ? 'Vista previa 3D' : 'Panorama 360°'}
         </div>
-        <Button
-          onClick={onClose}
-          variant="destructive"
-          size="sm"
-          className="rounded-full px-4 text-xs font-bold"
-        >
-          Cerrar visor
-        </Button>
       </div>
 
       <div className="relative min-h-0 flex-1">
@@ -65,9 +55,6 @@ export default function VRViewer({ mode, onClose, panoramaUrl, panoramaCaption, 
                 Pídesela desde el chat y la verás aquí, sin montajes ni esferas de relleno.
               </p>
             </div>
-            <Button onClick={onClose} className="rounded-full">
-              Volver al detalle
-            </Button>
           </div>
         )
       ) : modelUrl ? <Suspense fallback={<div role="status" className="flex h-full items-center justify-center text-white">Cargando modelo 3D…</div>}><Viewer3D src={modelUrl} alt={modelCaption ?? "Modelo 3D publicado"} /></Suspense>

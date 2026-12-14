@@ -410,13 +410,17 @@
     .travel-hero::before { background: linear-gradient(115deg, rgb(4 18 15 / 80%), rgb(4 18 15 / 30%)), linear-gradient(transparent 65%, rgb(4 18 15 / 70%)); }
   }
   .discovery-action, .category-strip button {
-    @apply inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground;
+    @apply inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border px-4 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground;
   }
   .discovery-action[aria-expanded=true], .category-strip button[aria-pressed=true] {
     @apply border-foreground bg-foreground text-background;
   }
+  .category-strip button, .category-strip button[aria-pressed=true] {
+    @apply rounded-none border-0 border-b-2 border-transparent bg-transparent px-1 text-muted-foreground hover:text-foreground;
+  }
+  .category-strip button[aria-pressed=true] { @apply border-primary font-semibold text-foreground; }
   .category-strip {
-    @apply my-5 flex gap-2 overflow-x-auto py-1;
+    @apply my-5 flex gap-6 overflow-x-auto border-b border-border;
     scrollbar-width: none;
   }
   .category-strip::-webkit-scrollbar { display: none; }
