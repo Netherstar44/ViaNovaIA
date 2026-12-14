@@ -378,7 +378,21 @@ export default function Home() {
     window.scrollTo({ top: 0, behavior: "instant" });
   };
 
+  // Android links identify a catalog record, never an arbitrary media URL.
+  const [requestedPlace, setRequestedPlace] = useState(() => new URLSearchParams(window.location.search).get("lugar"));
+  useEffect(() => {
+    if (!requestedPlace || servicesLoading) return;
+    const item = serviceLocations.find(entry => String(entry.id) === requestedPlace);
+    if (!item) return;
+    const viewer = new URLSearchParams(window.location.search).get("visor");
+    setRequestedPlace(null);
+    handleItemClick(item);
+    if (viewer === "3d" && item.modelUrl) setVrMode("product");
+    if (viewer === "360" && item.panoramaUrl) setVrMode("interior");
+  }, [requestedPlace, servicesLoading, serviceLocations]);
+
   const handleBackToLanding = () => {
+    if (new URLSearchParams(window.location.search).has("lugar")) setLocation("/", { replace: true });
     setViewMode('landing');
     setSelectedItem(null);
     setShowTaxiPanel(false);
@@ -399,6 +413,7 @@ export default function Home() {
 
       {viewMode === "landing" ? (
         <>
+          {requestedPlace && !servicesLoading && !servicesError && <p role="status" className="container mx-auto px-4 py-4">Este lugar ya no aparece en el catálogo.</p>}
           <TravelHero value={searchQuery} onChange={setSearchQuery} onSearch={goToResults} />
           <main id="explorar" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 py-8 outline-none sm:px-6 sm:py-10 lg:px-8">
             <div className="flex flex-wrap items-center justify-between gap-4">
