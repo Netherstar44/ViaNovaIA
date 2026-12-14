@@ -23,7 +23,8 @@ type PilotStep = {
   rejected?: boolean;
 };
 type PilotStatus = {
-  invited: boolean;
+  eligible: boolean;
+  hasAuthorization: boolean;
   consent: boolean;
   enrolled: boolean;
   ready: boolean;
@@ -234,7 +235,7 @@ export function IdentityVerification() {
     <h2 id="verificacion-facial-titulo" className="text-lg font-semibold">Verificación facial</h2>
     <div className="flex flex-wrap gap-2">
       <Button variant="outline" disabled={busy || cameraOpen} onClick={preview}>Abrir cámara de vista previa</Button>
-      <Button disabled={!faceReady || !data?.consent || data.pendingApproval || busy || !!step || !!pilotStep?.action} onClick={begin}>{data?.enrolled ? "Verificar con cámara" : "Añadir mi rostro"}</Button>
+      {faceReady && <Button disabled={!data?.consent || data.pendingApproval || busy || !!step || !!pilotStep?.action} onClick={begin}>{data?.enrolled ? "Verificar con cámara" : "Añadir mi rostro"}</Button>}
       {available && data.manualReady && <Button variant="outline" disabled={busy} onClick={() => run(async () => { stop(); await apiRequest("POST", "/api/identity/manual"); setMessage("Revisión manual solicitada. Contacta al administrador para cotejar el documento."); })}>Solicitar revisión manual</Button>}
     </div>
     {isLoading && <p role="status" className="text-sm text-muted-foreground">Consultando tu verificación…</p>}
@@ -246,7 +247,7 @@ export function IdentityVerification() {
     {faceReady && data?.calibration?.development && <p role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-sm text-foreground">
       Modo desarrollo local: la calibración facial <strong>no está aprobada</strong>. Puedes registrar y probar tu rostro en este equipo, pero no se considera evidencia de producción ni concede una identidad verificada.
     </p>}
-    {available && !faceReady && <p role="status" className="text-sm text-muted-foreground">El registro facial está pendiente de habilitación{data?.calibration?.reason ? `: ${data.calibration.reason}` : "."} Puedes abrir la vista previa de cámara; para registrar el rostro, contacta al administrador.</p>}
+    {available && !faceReady && <p role="status" className="text-sm text-muted-foreground">La verificación oficial está pendiente{data?.calibration?.reason ? ` — ${data.calibration.reason}` : "."} {pilot?.ready && "Puedes probar el reconocimiento experimental a continuación."}</p>}
     <p className="text-sm text-muted-foreground">Un administrador aprueba el nombre al revisar tu documento. Puedes elegir revisión manual sin usar el rostro.</p>
     {faceReady && !data?.consent && <><p className="text-sm text-muted-foreground">Para activar «Añadir mi rostro», revisa y guarda primero esta autorización específica.</p><details className="text-sm"><summary className="cursor-pointer py-2">Consentimiento biométrico (borrador: revisar con abogado)</summary><p className="py-2">{BIOMETRIC_CONSENT}</p></details>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} className="mt-1 h-5 w-5" />Autorizo específicamente el tratamiento facial descrito en el borrador.</label>
@@ -258,18 +259,18 @@ export function IdentityVerification() {
     {available && data.faceLogin?.ready && data.faceLogin.enrolled && !data.faceLogin.locked &&
       <p className="text-sm font-medium">Para entrar con tu rostro, elige «Rostro» en la pantalla de acceso.</p>}
 
-    {available && pilot?.consent && !pilot.invited && (
+    {available && pilot?.hasAuthorization && (!pilot.eligible || !pilot.consent) && (
       <Button variant="outline" disabled={busy} onClick={() => run(async () => {
         stop();
         await apiRequest("DELETE", "/api/identity/pilot/consent");
         setMessage("Autorización revocada y muestra piloto eliminada.");
       })}>Revocar y eliminar muestra piloto</Button>
     )}
-    {available && pilot?.invited && <div className="space-y-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4">
+    {available && pilot?.eligible && <div className="space-y-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4">
       <div>
         <h3 className="text-base font-semibold">Prueba experimental de reconocimiento facial</h3>
         <p className="text-sm text-muted-foreground">
-          Disponible solo para personas invitadas desde administración. Sin calibración aprobada,
+          Compara tu rostro con una muestra de tu cuenta. Sin calibración aprobada,
           <strong> tu identidad todavía no está validada</strong>. Esta prueba no concede insignias verificadas,
           no inicia sesión y no autoriza cambios sensibles.
         </p>
@@ -289,7 +290,7 @@ export function IdentityVerification() {
       </p>}
 
       {!pilot.consent ? <>
-        <details className="text-sm"><summary className="cursor-pointer py-1">Leer el consentimiento específico del piloto</summary><p className="py-2">{PILOT_CONSENT}</p></details>
+        <p className="text-sm">{PILOT_CONSENT}</p>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked={pilotAccepted} onChange={e => setPilotAccepted(e.target.checked)} className="mt-1 h-5 w-5" />
           Autorizo esta prueba experimental y entiendo que no valida mi identidad.
@@ -300,7 +301,7 @@ export function IdentityVerification() {
       </> : <>
         <div className="flex flex-wrap gap-2">
           <Button disabled={!pilot.ready || busy || !!step || !!pilotStep?.action} onClick={beginPilot}>
-            {pilot.enrolled ? "Probar reconocimiento con cámara" : "Enrolar muestra piloto"}
+            {pilot.enrolled ? "Probar reconocimiento con cámara" : "Añadir mi rostro al piloto"}
           </Button>
           <Button variant="outline" disabled={busy} onClick={() => runPilot(async () => {
             stop();
@@ -310,8 +311,8 @@ export function IdentityVerification() {
           })}>Revocar y eliminar muestra piloto</Button>
         </div>
         {pilotStep?.quality && <p className="text-xs text-muted-foreground">{describeQuality(pilotStep.quality)} · distancia {pilotStep.distance ?? "—"} · resultado {pilotStep.result ?? "—"}</p>}
-        <p role="status" aria-live="polite" className="text-sm break-words">{pilotMessage}</p>
       </>}
+      <p role="status" aria-live="polite" className="text-sm break-words">{pilotMessage}</p>
     </div>}
 
     <video ref={video} muted autoPlay playsInline aria-label="Cámara para verificar tu rostro" hidden={!cameraOpen} className="max-h-64 w-full -scale-x-100 rounded-xl bg-black object-contain" />

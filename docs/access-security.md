@@ -6,7 +6,7 @@
   - iniciar sesión sin contraseña desde `/login` («Entrar con passkey»);
   - confirmar operaciones sensibles con una credencial reciente.
 - **Sección «Acceso y seguridad»** en `/settings`: registrar, listar y revocar passkeys; cambiar contraseña y correo de recuperación con confirmación previa.
-- **Piloto facial experimental** para cuentas invitadas desde `/admin`, con calidad, distancia y resultado del reto.
+- **Piloto facial experimental** para cualquier cuenta autenticada por defecto, con calidad, distancia y resultado del reto.
 
 Las passkeys **no sustituyen** a face-api: resuelven autenticación. El piloto facial sigue siendo una prueba de identidad.
 
@@ -46,7 +46,7 @@ Un booleano del frontend no autoriza nada: el token es opaco, caduca en 5 minuto
 
 ## Piloto facial experimental
 
-- Solo cuentas en `identity_pilot_access` (invitadas desde `/admin`).
+- `FACE_PILOT_ACCESS` admite `open` (predeterminado, todas las cuentas), `invite` (solo invitaciones desde `/admin`) y `off` (cerrado). Un valor desconocido cierra el piloto. La eliminación de la muestra sigue disponible.
 - Consentimiento específico distinto del consentimiento legal (`PILOT_CONSENT_VERSION`).
 - No modifica `FACE_CALIBRATION_APPROVED` ni `FACE_CONSENT_LEGAL_APPROVED`.
 - No escribe `approvedName`, `method` ni `validUntil`: **no concede identidad verificada, insignias, sesiones ni autorización de cambios sensibles**.
@@ -59,7 +59,7 @@ Un booleano del frontend no autoriza nada: el token es opaco, caduca en 5 minuto
 | Variable | Uso |
 | --- | --- |
 | `WEBAUTHN_RP_ID` | Opcional. RP ID explícito (dominio sin esquema). Por defecto, el host de `PUBLIC_URL`. |
-| `FACE_PILOT_DISTANCE_THRESHOLD` | Opcional. Umbral experimental, por defecto `0.55`. |
+| `FACE_PILOT_DISTANCE_THRESHOLD` | Opcional. Umbral experimental, por defecto `0.37`. En 16 identidades sintéticas de evaluación hubo 1 aceptación incorrecta de 870 comparaciones y 24 rechazos de 58 genuinas. No demuestra precisión con personas reales. |
 | `FACE_PILOT_RETENTION_DAYS` | Opcional. Retención de la muestra piloto, por defecto `7`. |
 | `PUBLIC_URL` | Debe ser el origen público real para que `origin`/RP ID coincidan. |
 | `BIOMETRIC_ENCRYPTION_KEY` | 64 hex; ya requerida por el almacén cifrado de identidad. |

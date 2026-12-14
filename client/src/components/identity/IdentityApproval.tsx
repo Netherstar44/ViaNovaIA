@@ -33,10 +33,16 @@ type Invite = { username: string; invitedBy: string; note: string | null; create
  */
 export function PilotAccessPanel() {
   const queryClient = useQueryClient();
-  const { data, isLoading } = useQuery<{ invites: Invite[] }>({ queryKey: ["/api/identity/admin/pilot"] });
+  const { data, isLoading } = useQuery<{ mode: "open" | "invite" | "off"; invites: Invite[] }>({ queryKey: ["/api/identity/admin/pilot"] });
   const [message, setMessage] = useState(""), [busy, setBusy] = useState(false);
 
-  const invites = data?.invites ?? [];
+  if (data?.mode !== "invite") return <section className="rounded-2xl border border-border bg-card p-4">
+    <h2 className="text-lg font-semibold">Piloto facial experimental</h2>
+    <p role="status" className="text-sm text-muted-foreground">{data?.mode === "open"
+      ? "Todas las cuentas pueden participar voluntariamente desde Ajustes → Verificación facial. La prueba no concede acceso ni valida la identidad."
+      : data?.mode === "off" ? "Piloto desactivado." : isLoading ? "Consultando disponibilidad…" : "No se pudo consultar la configuración."}</p>
+  </section>;
+  const invites = data.invites;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["/api/identity/admin/pilot"] });
 
