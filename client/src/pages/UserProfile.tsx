@@ -76,9 +76,8 @@ export default function UserProfile() {
   const load = useCallback(async () => {
     if (!username) return;
     try {
-      const viewer = user?.username ? `?viewer=${encodeURIComponent(user.username)}` : "";
       const [profileRes, postsRes] = await Promise.all([
-        fetch(`${apiBase}/api/social/users/${encodeURIComponent(username)}/profile${viewer}`, { credentials: "include" }),
+        fetch(`${apiBase}/api/social/users/${encodeURIComponent(username)}/profile`, { credentials: "include" }),
         fetch(`${apiBase}/api/social/users/${encodeURIComponent(username)}/posts`, { credentials: "include" }),
       ]);
       if (profileRes.ok) {

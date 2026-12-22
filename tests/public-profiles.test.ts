@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import express from "express";
+import jwt from "jsonwebtoken";
 import {
   availableGoogleUsername,
   publicDisplayName,
@@ -39,12 +41,25 @@ test("Google crea nombres sin derivarlos de identidad externa y reintenta si est
 test("el directorio requiere opt-in y no devuelve el login ni contactos en su DTO", async t => {
   let enabled = false;
   let lookups = 0;
+  const previousSecret = process.env.JWT_SECRET;
+  const testSecret = randomBytes(32).toString("hex");
+  process.env.JWT_SECRET = testSecret;
+  t.after(() => {
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
+  });
+  const token = jwt.sign({ id: "qa-session", username: "interno@example.test", role: "traveler" }, testSecret, { expiresIn: "1m" });
+  const ownLookups: string[] = [];
   const directory: PublicProfileDirectory = {
-    async own() { throw new Error("No se esperaba una consulta sin sesión"); },
+    async own(viewerId) {
+      ownLookups.push(viewerId);
+      return HANDLE;
+    },
     async profile(handle, viewerId) {
       assert.equal(handle, HANDLE);
-      assert.equal(viewerId, undefined);
       lookups++;
+      if (viewerId === "qa-session") return null; // El directorio no entrega un perfil bloqueado.
+      assert.equal(viewerId, undefined);
       const rowWithPrivateFields = {
         publicHandle: handle,
         name: "reservas@example.test",
@@ -76,6 +91,15 @@ test("el directorio requiere opt-in y no devuelve el login ni contactos en su DT
   assert.equal(res.headers.get("x-robots-tag"), "noindex");
   assert.deepEqual(await res.json(), { profile: { handle: HANDLE, displayName: "Perfil de ViaNova" } });
   assert.equal(lookups, 1);
+  assert.deepEqual(ownLookups, []);
+  const headers = { Authorization: `Bearer ${token}` };
+  const own = await fetch(`${base}/me/handle?userId=unused`, { headers });
+  assert.equal(own.status, 200);
+  assert.deepEqual(await own.json(), { handle: HANDLE });
+  assert.deepEqual(ownLookups, ["qa-session"]);
+  const blocked = await fetch(`${base}/profiles/${HANDLE}`, { headers });
+  assert.equal(blocked.status, 404);
+  assert.equal(lookups, 2);
 });
 
 test("la ruta de alta rechaza un correo como usuario sin tocar almacenamiento", async t => {
