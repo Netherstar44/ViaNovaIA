@@ -4,6 +4,7 @@ import { generateSeoPages } from "./../vite-plugin-seo-pages";
 import { rm, readFile, writeFile } from "fs/promises";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
+import { frontendEntry } from "../scripts/deployment-contract.mjs";
 
 // server deps to bundle to reduce openat(2) syscalls
 // which helps cold start times
@@ -64,8 +65,10 @@ async function buildAll() {
   console.log("generating SEO pages...");
   const publicDir = path.resolve(import.meta.dirname, "..", "dist", "public");
   await generateSeoPages(publicDir);
+  const entry = frontendEntry(await readFile(path.join(publicDir, "index.html"), "utf8"));
+  if (!entry) throw new Error("No se encontró la entrada del frontend compilado.");
   await writeFile(path.join(publicDir, "release-revision.json"),
-    JSON.stringify({ revision: releaseRevision() }) + "\n");
+    JSON.stringify({ revision: releaseRevision(), entry }) + "\n");
 
   console.log("building server...");
   const pkg = JSON.parse(await readFile("package.json", "utf-8"));

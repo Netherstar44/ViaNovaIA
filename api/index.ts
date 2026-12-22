@@ -40,7 +40,13 @@ app.use(express.urlencoded({ extended: false, limit: "256kb" }));
 
 // Columnas añadidas después de la creación de la base de datos. Se ejecuta una
 // sola vez por isolate y evita depender de una migración manual en Vercel.
-app.use("/api", async (_req, _res, next) => {
+app.use("/api", async (req, _res, next) => {
+  // Las lecturas públicas de QA no requieren datos ni deben iniciar DDL.
+  // La sesión sigue pasando por optionalAuth en su ruta habitual.
+  if (req.method === "GET" && (req.path === "/health" ||
+      (req.path === "/auth/me" && !req.headers.authorization && !req.headers.cookie))) {
+    return next();
+  }
   try {
     await ensureUserSchema();
     // Solo tablas nuevas (IF NOT EXISTS); nunca altera datos existentes.

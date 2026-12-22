@@ -30,6 +30,9 @@ jobs:
     env:
       RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       RELEASE_BRANCH: ${{ github.head_ref || github.ref_name }}
+      EXPECTED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+      QA_WAIT_SECONDS: '120'
+      REPORT_FILE: release-qa/deployments.json
       BUILD_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Checkout exact revision
@@ -73,8 +76,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::warning::Falta configurar las credenciales de Pages. No se publicó ni se aprobó paridad."
-            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Pages no tiene credenciales disponibles en este job. Paridad sin comprobar."
+            exit 1
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
@@ -95,6 +98,15 @@ jobs:
           esac
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
 
+      # Only this discovery step uses the GitHub token. The public marker
+      # contains an allowlisted origin for anonymous health checks.
+      - name: Bind preview health to the exact Vercel deployment
+        id: preview
+        if: steps.target.outputs.branch != 'main'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/qa-deployments.mjs --prepare-preview
+
       - name: Publish to Cloudflare Pages
         id: pages
         if: steps.check-secrets.outputs.configured == 'true'
@@ -105,18 +117,23 @@ jobs:
           command: pages deploy dist/public --project-name=vianova --branch=${{ steps.target.outputs.branch }} --commit-hash=${{ env.RELEASE_SHA }}
 
       - name: Check both deployments for the exact revision
-        if: steps.check-secrets.outputs.configured == 'true'
         env:
-          EXPECTED_REVISION: ${{ env.RELEASE_SHA }}
-          GITHUB_TOKEN: ${{ github.token }}
-          VERCEL_SITE_URL: ${{ github.event_name == 'push' && github.ref_name == 'main' && 'https://via-nova-ia.vercel.app' || '' }}
-          CLOUDFLARE_SITE_URL: ${{ steps.pages.outputs.deployment-url }}
-          QA_FIND_VERCEL_PREVIEW: ${{ github.event_name == 'push' && github.ref_name == 'main' && '0' || '1' }}
-          QA_WAIT_SECONDS: '120'
-          REPORT_FILE: release-qa/deployments.json
+          VERCEL_SITE_URL: ${{ steps.target.outputs.branch == 'main' && 'https://via-nova-ia.vercel.app' || steps.preview.outputs.origin }}
+          CLOUDFLARE_SITE_URL: ${{ steps.target.outputs.branch == 'main' && 'https://vianova.pages.dev' || steps.pages.outputs.deployment-url }}
         run: |
-          test -n "$CLOUDFLARE_SITE_URL"
+          test -n "$VERCEL_SITE_URL" && test -n "$CLOUDFLARE_SITE_URL" || exit 1
           node scripts/qa-deployments.mjs
+
+      - name: Record incomplete deployment
+        if: failure()
+        run: |
+          if [ ! -s "$REPORT_FILE" ]; then
+            mkdir -p release-qa
+            node -e 'const {EXPECTED_REVISION, REPORT_FILE} = process.env; require("node:fs").writeFileSync(REPORT_FILE, JSON.stringify({
+              testedAt: new Date().toISOString(), expectedRevision: EXPECTED_REVISION, sameRevision: false,
+              reason: "No se completó la publicación y comprobación de ambos destinos."
+            }, null, 2) + "\n"))'
+          fi
 
       - name: Preserve release evidence
         if: always()

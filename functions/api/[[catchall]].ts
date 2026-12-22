@@ -1,6 +1,8 @@
+import { canonical, deploymentOrigin } from "../../scripts/deployment-contract.mjs";
+
 interface Env {
+  ASSETS: { fetch: (url: string) => Promise<Response> };
   BACKEND_URL?: string;
-  PUBLIC_URL?: string;
 }
 
 function splitCookiesString(str: string): string[] {
@@ -20,13 +22,54 @@ function splitCookiesString(str: string): string[] {
   return cookies;
 }
 
+function unavailable(status = 503) {
+  return Response.json({ error: "API no disponible para este despliegue." }, {
+    status, headers: { "Cache-Control": "no-store" },
+  });
+}
+
+// Only CI-selected Vercel previews may answer anonymous health checks.
+// Neither request credentials nor response cookies cross this boundary.
+async function previewHealth(url: URL, env: Env) {
+  const marker = await env.ASSETS.fetch(url.origin + "/release-revision.json");
+  if (!marker.ok || !marker.headers.get("Content-Type")?.includes("application/json")) return unavailable();
+  const { healthOrigin } = await marker.json() as { healthOrigin?: string };
+  const preview = deploymentOrigin(healthOrigin, "vercel", true);
+  const upstream = await fetch(preview + "/api/health", {
+    headers: { "Cache-Control": "no-cache" }, redirect: "error", credentials: "omit",
+  });
+  if (upstream.status !== 200 || upstream.headers.get("Content-Type")?.split(";")[0] !== "application/json") {
+    return unavailable(502);
+  }
+  const headers = new Headers({ "X-ViaNova-Proxy": "health-only" });
+  for (const key of ["Content-Type", "Cache-Control", "X-ViaNova-Revision"]) {
+    const value = upstream.headers.get(key);
+    if (value) headers.set(key, value);
+  }
+  return new Response(upstream.body, { status: upstream.status, headers });
+}
+
 export const onRequest: PagesFunction<Env> = async (context) => {
   const url = new URL(context.request.url);
-  const backendBase = context.env.BACKEND_URL || "https://via-nova-ia.vercel.app";
-  const targetUrl = new URL(url.pathname + url.search, backendBase);
+  const isPreview = url.origin !== canonical.cloudflare;
+  let backendBase: string;
+  try {
+    deploymentOrigin(url.origin, "cloudflare");
+    backendBase = deploymentOrigin(context.env.BACKEND_URL || canonical.vercel, "vercel");
+    if (isPreview && backendBase === canonical.vercel) {
+      if (context.request.method !== "GET" || url.pathname !== "/api/health" || url.search) return unavailable();
+      return await previewHealth(url, context.env);
+    }
+    if (!isPreview && backendBase !== canonical.vercel) return unavailable();
+  } catch {
+    return unavailable();
+  }
+  const targetUrl = new URL(backendBase);
+  targetUrl.pathname = url.pathname;
+  targetUrl.search = url.search;
 
   const requestHeaders = new Headers(context.request.headers);
-  requestHeaders.set("Host", new URL(backendBase).host);
+  requestHeaders.set("Host", targetUrl.host);
   requestHeaders.set("X-Forwarded-Host", url.host);
   requestHeaders.set("X-Forwarded-Proto", url.protocol.replace(":", ""));
 
@@ -39,17 +82,17 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     });
 
     const responseHeaders = new Headers(response.headers);
-    responseHeaders.set("Access-Control-Allow-Origin", url.origin);
-    responseHeaders.set("Access-Control-Allow-Credentials", "true");
+    // Preserve the API's own origin decision, including a denied origin.
+    responseHeaders.set("X-ViaNova-Proxy", isPreview ? "qa" : "canonical");
 
     // Interceptar cualquier redirección (3xx), tanto URLs directas como parámetros codificados en OAuth
     const location = responseHeaders.get("Location");
     if (location) {
       const originDecoded = url.origin;
       const originEncoded = encodeURIComponent(url.origin);
-      let rewritten = location
-        .replaceAll("https://via-nova-ia.vercel.app", originDecoded)
-        .replaceAll(encodeURIComponent("https://via-nova-ia.vercel.app"), originEncoded);
+      const rewritten = location
+        .replaceAll(backendBase, originDecoded)
+        .replaceAll(encodeURIComponent(backendBase), originEncoded);
       responseHeaders.set("Location", rewritten);
     }
 
@@ -74,16 +117,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       statusText: response.statusText,
       headers: responseHeaders,
     });
-  } catch (error: any) {
-    return new Response(
-      JSON.stringify({
-        error: "Backend proxy error",
-        message: error?.message || "No se pudo conectar con el servidor backend.",
-      }),
-      {
-        status: 502,
-        headers: { "Content-Type": "application/json" },
-      },
-    );
+  } catch {
+    return unavailable(502);
   }
 };
