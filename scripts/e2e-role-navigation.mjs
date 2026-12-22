@@ -46,7 +46,7 @@ async function scenario(username, theme, width, run, opts = {}) {
     apiCalls.push([route.request().method(), url.pathname]);
     if (url.pathname === "/api/auth/me") {
       if (opts.delayMe) await delay(opts.delayMe);
-      return route.fulfill({ status: user ? 200 : 401, json: { user } });
+      return route.fulfill({ status: user || process.env.QA_ANONYMOUS_RESPONSE === "null" ? 200 : 401, json: { user } });
     }
     if (url.pathname === "/api/auth/login") {
       user = fixture("hotel");
