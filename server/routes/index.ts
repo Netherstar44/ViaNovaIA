@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import { storage, getDb } from "../storage.js";
+import { accountForDeletion, deleteAccount } from "../account-deletion.js";
 import { databaseTimestampToIso } from "../time.js";
 import { attachCatalogMedia } from "../catalog-media.js";
 import { normalizeCatalogMedia } from "../../shared/catalog-media.js";
@@ -801,7 +802,8 @@ export async function registerRoutes(app: Express): Promise<Express> {
   app.delete("/api/user/account", requireAuth, async (req: any, res, next) => {
     try {
       const { password, confirm } = req.body || {};
-      const user = await storage.getUserByUsername(req.user.username);
+      const db = getDb();
+      const user = await accountForDeletion(db, req.user);
       if (!user) return res.status(404).json({ message: "Usuario no encontrado" });
 
       const isLocal = /^\$2[aby]\$/.test(String(user.password || ""));
@@ -812,37 +814,18 @@ export async function registerRoutes(app: Express): Promise<Express> {
         return res.status(400).json({ message: "Escribe ELIMINAR para confirmar la eliminación de una cuenta de Google" });
       }
 
-      const db = getDb();
-      const username = user.username;
-      const safe = async (query: any) => {
-        try { await query; } catch { /* table may not exist yet */ }
-      };
-
-      await safe(db.execute(drizzleSql`DELETE FROM social_messages WHERE sender_username = ${username} OR recipient_username = ${username}`));
-      await safe(db.execute(drizzleSql`DELETE FROM social_likes WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM social_comments WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM social_posts WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM social_followers WHERE follower_id = ${user.id} OR following_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM social_blocks WHERE blocker_id = ${user.id} OR blocked_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM social_reports WHERE reporter_id = ${user.id} OR reported_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM notifications WHERE provider_username = ${username} OR traveler_username = ${username}`));
-      await safe(db.execute(drizzleSql`DELETE FROM reviews WHERE author_username = ${username} OR target_username = ${username}`));
-      await safe(db.execute(drizzleSql`DELETE FROM payment_methods WHERE username = ${username}`));
-      await safe(db.execute(drizzleSql`DELETE FROM password_reset_tokens WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM user_roles WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM chat_messages WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE user_id = ${user.id})`));
-      await safe(db.execute(drizzleSql`DELETE FROM conversations WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM media WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`UPDATE rides SET traveler_username = 'Cuenta eliminada' WHERE traveler_username = ${username}`));
-      await safe(db.execute(drizzleSql`UPDATE rides SET taxi_username = 'Cuenta eliminada' WHERE taxi_username = ${username}`));
-      await db.execute(drizzleSql`DELETE FROM users WHERE id = ${user.id}`);
+      const start = performance.now();
+      if (!(await deleteAccount(db, user))) {
+        return res.status(409).json({ message: "La cuenta cambió. Vuelve a confirmar la eliminación." });
+      }
+      res.setHeader("Server-Timing", `account-cleanup;dur=${(performance.now() - start).toFixed(1)}`);
       try { await revokeTokenFromRequest(req); } catch { /* la cuenta ya no existe */ }
 
       res.clearCookie("token", clearCookieOptions());
       res.json({ message: "Cuenta eliminada correctamente" });
-    } catch (err) {
-      next(err);
+    } catch {
+      // Un error de Drizzle puede incluir parámetros privados de la consulta.
+      next(new Error("No se pudo eliminar la cuenta"));
     }
   });
 
