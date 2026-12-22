@@ -50,8 +50,18 @@ jobs:
       - name: Typecheck
         run: npm run check
 
+      - name: Regression tests
+        env:
+          JWT_SECRET: ci-only-jwt-secret-0123456789-abcdef
+          SESSION_SECRET: ci-only-session-secret-0123456789-abcd
+          PAYMENT_ENCRYPTION_KEY: ci-only-payment-key-0123456789-abcdef
+        run: npm test
+
       - name: Validate release gate
         run: node --test scripts/qa-deployments.test.mjs
+
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Build production bundle
         run: npm run build
