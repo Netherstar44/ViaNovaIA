@@ -41,6 +41,7 @@ test("Google crea nombres sin derivarlos de identidad externa y reintenta si est
 test("el directorio requiere opt-in y no devuelve el login ni contactos en su DTO", async t => {
   let enabled = false;
   let lookups = 0;
+  let name = "reservas@example.test";
   const previousSecret = process.env.JWT_SECRET;
   const testSecret = randomBytes(32).toString("hex");
   process.env.JWT_SECRET = testSecret;
@@ -62,8 +63,8 @@ test("el directorio requiere opt-in y no devuelve el login ni contactos en su DT
       assert.equal(viewerId, undefined);
       const rowWithPrivateFields = {
         publicHandle: handle,
-        name: "reservas@example.test",
-        username: "reservas@example.test",
+        name,
+        username: "login_privado",
         email: "reservas@example.test",
         contactPhone: "confidencial",
       };
@@ -100,6 +101,20 @@ test("el directorio requiere opt-in y no devuelve el login ni contactos en su DT
   const blocked = await fetch(`${base}/profiles/${HANDLE}`, { headers });
   assert.equal(blocked.status, 404);
   assert.equal(lookups, 2);
+
+  // Si llegaron credenciales, una sesión inválida no equivale a un visitante anónimo.
+  const expired = await fetch(`${base}/profiles/${HANDLE}`, { headers: { Authorization: "Bearer invalid" } });
+  assert.equal(expired.status, 404);
+  assert.deepEqual(await expired.json(), await blocked.json());
+  assert.equal(lookups, 2);
+
+  // Google y el alta local pueden haber usado el login como nombre de respaldo.
+  name = "  LOGIN_PRIVADO  ";
+  const fallback = await fetch(`${base}/profiles/${HANDLE}`);
+  assert.deepEqual(await fallback.json(), { profile: { handle: HANDLE, displayName: "Perfil de ViaNova" } });
+  name = "Perfil de prueba";
+  const visible = await fetch(`${base}/profiles/${HANDLE}`);
+  assert.deepEqual(await visible.json(), { profile: { handle: HANDLE, displayName: name } });
 });
 
 test("la ruta de alta rechaza un correo como usuario sin tocar almacenamiento", async t => {

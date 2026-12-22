@@ -1,12 +1,12 @@
 import { Router, type Request, type Response } from "express";
 import { neon } from "@neondatabase/serverless";
+import { isPublicHandle } from "../../shared/public-handles.js";
 import { publicDisplayName } from "../account-names.js";
 import { publicReadLimiter } from "../rate-limits.js";
 import { optionalAuth, requireAuth, type AuthUser } from "../security.js";
 
-const HANDLE = /^vn_[0-9a-f]{32}$/;
 type SessionRequest = Request & { user?: AuthUser };
-type PublicProfileRow = { publicHandle: string; name: string | null };
+type PublicProfileRow = { publicHandle: string; name: string | null; username: string };
 
 export interface PublicProfileDirectory {
   own(viewerId: string): Promise<string | null>;
@@ -35,7 +35,7 @@ export const databasePublicProfileDirectory: PublicProfileDirectory = {
     const sql = sqlClient();
     const viewer = viewerId ?? null;
     const [row] = await sql`
-      SELECT u.public_handle AS "publicHandle", u.name
+      SELECT u.public_handle AS "publicHandle", u.name, u.username
       FROM users u
       WHERE u.public_handle = ${publicHandle} AND u.deleted_at IS NULL
         AND (
@@ -48,7 +48,7 @@ export const databasePublicProfileDirectory: PublicProfileDirectory = {
         )
       LIMIT 1
     `;
-    return row ? { publicHandle: row.publicHandle, name: row.name } : null;
+    return row ? { publicHandle: row.publicHandle, name: row.name, username: row.username } : null;
   },
 };
 
@@ -72,7 +72,7 @@ export function createPublicProfilesRouter(
   router.get("/me/handle", publicReadLimiter, requireAuth, async (req: SessionRequest, res) => {
     try {
       const handle = await directory.own(req.user!.id);
-      if (!handle || !HANDLE.test(handle)) return notFound(res);
+      if (!isPublicHandle(handle)) return notFound(res);
       return res.json({ handle });
     } catch {
       return res.status(503).json({ message: "Directorio temporalmente no disponible" });
@@ -81,12 +81,19 @@ export function createPublicProfilesRouter(
 
   router.get("/profiles/:handle", publicReadLimiter, optionalAuth, async (req: SessionRequest, res) => {
     const handle = req.params.handle;
-    if (!HANDLE.test(handle)) return notFound(res);
+    if (!isPublicHandle(handle)) return notFound(res);
+    // Una sesión que no se pudo revalidar no debe eludir el filtro de bloqueos.
+    if (!req.user && (req.headers.authorization || req.cookies?.token)) return notFound(res);
     try {
       const row = await directory.profile(handle, req.user?.id);
       if (!row || row.publicHandle !== handle) return notFound(res);
       // No propagar la fila: el contrato público no incluye login, contacto ni ID interno.
-      return res.json({ profile: { handle, displayName: publicDisplayName(row.name, "Perfil de ViaNova") } });
+      const fallback = "Perfil de ViaNova";
+      const name = publicDisplayName(row.name, fallback);
+      const login = row.username.trim().normalize("NFKC").toLowerCase();
+      const normalized = name.normalize("NFKC").toLowerCase();
+      const displayName = !login || normalized.includes(login) || normalized.includes("@") ? fallback : name;
+      return res.json({ profile: { handle, displayName } });
     } catch {
       return res.status(503).json({ message: "Directorio temporalmente no disponible" });
     }

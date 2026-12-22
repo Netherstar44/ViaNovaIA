@@ -1,6 +1,6 @@
 import { apiBase } from "@/lib/queryClient";
 import { createElement, useCallback, useEffect, useState } from "react";
-import { Link, useLocation, useParams } from "wouter";
+import { Link, useLocation } from "wouter";
 import {
   ArrowLeft, Ban, Calendar, Flag, Globe, Loader2, Mail, MessageCircle, Pencil, Phone, UserMinus,
   UserPlus, X,
@@ -58,9 +58,7 @@ function Media({ url, type }: { url: string; type?: string | null }) {
   return <img src={url} alt="Publicación" className="w-full max-h-80 object-cover" loading="lazy" />;
 }
 
-export default function UserProfile() {
-  const params = useParams<{ username: string }>();
-  const username = decodeURIComponent(params.username || "");
+export default function UserProfile({ username }: { username: string }) {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();

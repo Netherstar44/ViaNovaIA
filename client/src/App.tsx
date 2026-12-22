@@ -31,7 +31,7 @@ const TaxiEarnings = lazy(() => import("@/pages/taxi/TaxiEarnings"));
 const RequestRide = lazy(() => import("@/pages/taxi/RequestRide"));
 const RideHistory = lazy(() => import("@/pages/RideHistory"));
 const SocialFeed = lazy(() => import("@/pages/SocialFeed"));
-const UserProfile = lazy(() => import("@/pages/UserProfile"));
+const ProfileRoute = lazy(() => import("@/pages/ProfileRoute"));
 const Messages = lazy(() => import("@/pages/Messages"));
 const Privacy = lazy(() => import("@/pages/Privacy"));
 const ProductManager = lazy(() => import("@/pages/ProductManager"));
@@ -107,7 +107,8 @@ function Router() {
         <Route path="/ride-history"><RoleGate><RideHistory /></RoleGate></Route>
         <Route path="/social" component={SocialFeed} />
         <Route path="/messages"><RoleGate><Messages /></RoleGate></Route>
-        <Route path="/u/:username" component={UserProfile} />
+        <Route path="/profile/preview"><RoleGate><ProfileRoute preview /></RoleGate></Route>
+        <Route path="/u/:username"><ProfileRoute /></Route>
         <Route path="/privacy" component={Privacy} />
         <Route path="/products" component={ProductsRoute} />
         <Route path="/provider-dashboard"><RoleGate route="provider"><ProviderDashboard /></RoleGate></Route>
