@@ -11,7 +11,7 @@ export function parseInventory(raw) {
     throw new Error('Formato esperado: userIds y serviceIds.');
   }
   const lists = Object.fromEntries(groups.map(group => {
-    const items = parsed[group] ?? [];
+    const items = Object.hasOwn(parsed, group) ? parsed[group] : [];
     if (!Array.isArray(items) || items.length > 100 || items.some(id => typeof id !== 'string' || !idFormat.test(id))) {
       throw new Error(`IDs no válidos en ${group}.`);
     }
@@ -22,13 +22,22 @@ export function parseInventory(raw) {
 }
 
 export async function inventoryQa(sql, { userIds, serviceIds }) {
+  // Las dependencias del servicio solo siguen serviceIds explícitos. Los servicios
+  // asociados a un usuario no amplían la selección. Los conteos pueden solaparse.
   const [rows] = await sql.transaction(tx => [tx`
     WITH target_users AS (SELECT id, username FROM users WHERE id = ANY(${userIds}::varchar[])),
+    target_services AS (SELECT id, image_url FROM services WHERE id = ANY(${serviceIds}::varchar[])),
+    target_slots AS (SELECT id FROM availability_slots WHERE service_id IN (SELECT id FROM target_services)),
     target_trips AS (SELECT id, status FROM trips WHERE user_id IN (SELECT id FROM target_users)),
     target_conversations AS (SELECT id FROM conversations WHERE user_id IN (SELECT id FROM target_users))
     SELECT
       (SELECT count(*)::int FROM target_users) AS users_found,
-      (SELECT count(*)::int FROM services WHERE id = ANY(${serviceIds}::varchar[])) AS services_found,
+      (SELECT count(*)::int FROM target_services) AS services_found,
+      (SELECT count(*)::int FROM target_services WHERE COALESCE(image_url, '') ~ '^[[:space:]]*$') AS services_without_image_url,
+      (SELECT count(*)::int FROM target_slots) AS service_slots,
+      (SELECT count(*)::int FROM bookings WHERE slot_id IN (SELECT id FROM target_slots)) AS service_bookings,
+      (SELECT count(*)::int FROM comments WHERE location_id IN (SELECT id FROM target_services)) AS location_comments,
+      (SELECT count(*)::int FROM trip_stops WHERE item_type = 'service' AND item_id IN (SELECT id FROM target_services)) AS service_trip_stops,
       (SELECT count(*)::int FROM services WHERE provider_username IN (SELECT username FROM target_users)) AS associated_services,
       (SELECT count(*)::int FROM target_trips) AS trips,
       (SELECT count(*)::int FROM target_trips WHERE status = 'draft') AS draft_trips,

@@ -7,6 +7,7 @@ test('QA inventory requires exact ID lists and deduplicates entries', () => {
   assert.deepEqual(parseInventory('{"userIds":["qa-1","qa-1"],"serviceIds":["service_2"]}'), {
     userIds: ['qa-1'], serviceIds: ['service_2'],
   });
+  assert.throws(() => parseInventory('{"userIds":null,"serviceIds":["s1"]}'));
   for (const input of ['{}', '[]', 'null', '{"userIds":["qa%"]}', '{"userIds":["a@b.example"]}', '{"serviceIds":[1]}', '{"prefix":"qa"}']) {
     assert.throws(() => parseInventory(input));
   }
@@ -21,6 +22,9 @@ test('QA inventory selects only by parameterized IDs in a read-only snapshot', a
       const [query] = fn(tagged);
       assert.deepEqual(query.args, [['qa-1'], ['service_2']]);
       assert.match(query.strings, /WHERE id = ANY\(\?::varchar\[\]\)/);
+      assert.match(query.strings, /FROM services WHERE id = ANY\(\?::varchar\[\]\)/);
+      assert.match(query.strings, /FROM bookings WHERE slot_id IN \(SELECT id FROM target_slots\)/);
+      assert.match(query.strings, /FROM trip_stops WHERE item_type = 'service'/);
       assert.doesNotMatch(query.strings, /\b(DELETE|UPDATE|INSERT|DROP)\b/);
       return [[fixture]];
     },
