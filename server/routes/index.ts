@@ -343,6 +343,12 @@ export async function registerRoutes(app: Express): Promise<Express> {
 
   // Health
   app.get("/api/health", (_req, res) => {
+    const revision = [
+      process.env.VERCEL_GIT_COMMIT_SHA,
+      process.env.WORKERS_CI_COMMIT_SHA,
+    ].find((value): value is string => typeof value === "string" && /^[a-f0-9]{40}$/.test(value));
+    res.set("Cache-Control", "no-store");
+    if (revision) res.set("X-ViaNova-Revision", revision);
     res.json({ ok: true });
   });
 
