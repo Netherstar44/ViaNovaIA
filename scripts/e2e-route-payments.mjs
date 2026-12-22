@@ -14,19 +14,19 @@ const browser = await chromium.launch({
 const user = { username: "fixture", name: "Prueba", role: "traveler", roles: ["traveler"], roleChangedAt: "2026-01-01T00:00:00Z" };
 const reference = "VN-CASE-11111111-2222-3333-4444-555555555555";
 const transactionId = "fixture-1";
-const modes = ["unavailable", "pending", "retry", "requires_review", "sandbox_paid"];
+const modes = ["unavailable", "pending", "retry", "requires_review", "sandbox_paid", "checkout", "pending_retry"];
 let passed = 0;
 
 try {
   for (const [index, mode] of modes.entries()) {
-    const width = [360, 768, 1440, 360, 768][index];
-    const theme = ["light", "dark", "sunset", "ocean", "forest"][index];
+    const width = [360, 768, 1440, 360, 768, 360, 768][index];
+    const theme = ["light", "dark", "sunset", "ocean", "forest", "light", "dark"][index];
     const context = await browser.newContext({ viewport: { width, height: 860 }, serviceWorkers: "block", reducedMotion: "reduce" });
     const page = await context.newPage();
     page.setDefaultTimeout(15_000);
     const errors = [], returns = [], creates = [], unexpected = [];
     const available = mode !== "unavailable";
-    const status = mode === "retry" ? "pending" : mode;
+    const status = ["retry", "checkout", "pending_retry"].includes(mode) ? "pending" : mode;
     const trip = {
       id: "trip-fixture", username: user.username, destinationCity: "Prueba", currency: "COP",
       summary: "Ruta local", days: 1, travelers: 1, totalEstimate: 1000, status: "routed", stops: [],
@@ -37,6 +37,13 @@ try {
       method: "wompi", provider: "wompi", sandbox: true, status, expiresAt: new Date(Date.now() + 60_000).toISOString(),
       checkoutUrl: "https://checkout.wompi.co/l/fixture",
     };
+    if (mode === "checkout") {
+      const fields = new URLSearchParams({
+        reference, currency: "COP", "amount-in-cents": String(intent.amountInCents), "expiration-time": intent.expiresAt,
+        "public-key": "pub_test_" + "fixture", "signature:integrity": "a".repeat(64),
+      });
+      intent.checkoutUrl = "https://checkout.wompi.co/p/?" + fields;
+    }
     await page.addInitScript(value => localStorage.setItem("theme", value), theme);
     page.on("pageerror", error => errors.push(error.name));
     await context.route("**/*", async route => {
@@ -48,6 +55,9 @@ try {
       if (request.method() === "POST" && pathname === "/api/payments/reconcile") {
         returns.push(request.postDataJSON());
         if (mode === "retry" && returns.length === 1) return respond({}, 503);
+        if (mode === "pending_retry" && returns.length === 2) {
+          intent.status = trip.paymentStatus = "sandbox_paid";
+        }
         return respond({ intent });
       }
       if (request.method() === "POST" && pathname === "/api/payments/intents") {
@@ -72,16 +82,22 @@ try {
       await page.goto(target.href);
       const find = text => page.getByText(text, { exact: true }).first();
       await find(available ? "Modo sandbox." : "Pasarela no disponible.").waitFor();
+      if (mode === "pending_retry") {
+        await page.getByText("Wompi aún no confirma", { exact: false }).waitFor();
+        await page.getByRole("button", { name: "Reintentar", exact: true }).click();
+        await find("Pago aprobado en sandbox").waitFor();
+        assert.equal(creates.length, 0);
+      }
       if (mode === "retry") {
         await page.getByRole("button", { name: "Reintentar", exact: true }).click();
         await find("Modo sandbox.").waitFor();
         await page.getByText("El retorno de Wompi", { exact: false }).waitFor({ state: "hidden" });
       }
-      if (mode === "sandbox_paid") {
+      if (mode === "sandbox_paid" || mode === "pending_retry") {
         await find("Pago aprobado en sandbox").waitFor();
         assert.equal(await find("Ruta pagada").count(), 0);
       } else {
-        const pay = page.getByRole("button", { name: "Revisar y pagar", exact: true });
+        const pay = page.getByRole("button", { name: mode === "checkout" ? "Reabrir pago" : "Revisar y pagar", exact: true });
         await pay.waitFor();
         assert.equal(await pay.isEnabled(), available && mode !== "requires_review");
         assert.equal(await find("Pago aprobado en sandbox").count(), 0);
@@ -99,9 +115,14 @@ try {
           assert.deepEqual(creates[0], creates[1]);
         }
       }
-      assert.deepEqual(returns, Array.from({ length: available ? mode === "retry" ? 2 : 1 : 0 }, () => ({ reference, transactionId })));
+      assert.deepEqual(returns, Array.from({ length: available ? ["retry", "pending_retry"].includes(mode) ? 2 : 1 : 0 }, () => ({ reference, transactionId })));
       assert.equal(new URL(page.url()).search, "");
-      assert.equal(await page.locator('a[href*="checkout.wompi.co"]').count(), 0);
+      const links = await page.locator('a[href*="checkout.wompi.co"]').evaluateAll(nodes => nodes.map(a => a.href));
+      if (mode === "checkout") {
+        assert.ok(links.length > 0 && links.every(url => url === intent.checkoutUrl));
+      } else {
+        assert.deepEqual(links, []);
+      }
       assert.equal(await page.getByText("Simular pago sandbox").count(), 0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       assert.ok(await page.locator("html").evaluate((el, css) => el.classList.contains(css), theme));

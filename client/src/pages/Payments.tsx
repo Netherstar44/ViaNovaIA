@@ -134,7 +134,12 @@ export default function Payments() {
             const data = await readJson(check) as { intent?: PaymentIntent } | null;
             if (cancelled) return;
             if (check.ok && data?.intent?.reference === reference) {
-              pendingReturn.current = null;
+              if (["pending", "checkout_opened"].includes(data.intent.status)) {
+                // Recuperar el resultado con la misma referencia y sesión, sin iniciar otro pago.
+                failures.push("Wompi aún no confirma el pago. Vuelve a consultar antes de pagar otra vez.");
+              } else {
+                pendingReturn.current = null;
+              }
             } else {
               failures.push("El retorno de Wompi no se pudo verificar. Revisa el historial antes de volver a pagar.");
             }
