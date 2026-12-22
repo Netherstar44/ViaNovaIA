@@ -217,7 +217,7 @@ export default function ProductModal({ product, onClose }: { product: Product; o
                 {product.avatar_url ? (
                   <img src={product.avatar_url} alt="" className="w-full h-full object-cover" />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center bg-primary/20 text-primary font-bold">
+                  <div className="w-full h-full flex items-center justify-center bg-accent text-accent-foreground font-bold">
                     {product.provider_name.charAt(0)}
                   </div>
                 )}
@@ -231,12 +231,12 @@ export default function ProductModal({ product, onClose }: { product: Product; o
               </div>
             </div>
 
-            <span className="inline-block px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold tracking-wide uppercase mb-4 border border-primary/20">
+            <span className="inline-block px-3 py-1 rounded-full bg-accent text-accent-foreground text-xs font-semibold tracking-wide uppercase mb-4 border border-primary/20">
               {product.role_category}
             </span>
             
             <h2 className="text-3xl font-extrabold text-foreground mb-2 leading-tight">{product.name}</h2>
-            <div className="text-2xl font-bold text-primary mb-6">
+            <div className="text-2xl font-bold text-primary-ink mb-6">
               {formatProductPrice(product.price, product.currency)}
             </div>
 
@@ -259,7 +259,7 @@ export default function ProductModal({ product, onClose }: { product: Product; o
               ) : slots.length === 0 ? (
                 <div className="flex justify-between items-center text-sm p-4 bg-background/50 rounded-xl border border-border/40">
                   <span className="text-muted-foreground">Inventario (Sin turnos asignados)</span>
-                  <span className={soldOut ? "font-bold text-red-400" : "text-foreground font-medium"}>
+                  <span className={soldOut ? "font-bold text-foreground" : "text-foreground font-medium"}>
                     {product.stock === -1 ? "Ilimitada" : soldOut ? "Agotado" : `${product.stock} unidades`}
                   </span>
                 </div>
@@ -287,7 +287,7 @@ export default function ProductModal({ product, onClose }: { product: Product; o
                             onClick={() => setSelectedSlotId(slot.id)}
                             disabled={checkingOut || available < quantity}
                             aria-pressed={isSelected}
-                            className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all ${
+                            className={`w-full flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border transition-all ${
                               isSelected 
                                 ? "border-primary bg-primary/10" 
                                 : "border-border/50 bg-secondary/40 hover:border-primary/40"
@@ -296,7 +296,7 @@ export default function ProductModal({ product, onClose }: { product: Product; o
                             <span className="font-bold text-sm">
                               {format(new Date(slot.startTime), "HH:mm")} - {format(new Date(slot.endTime), "HH:mm")}
                             </span>
-                            <span className="text-xs bg-black/40 px-2 py-1 rounded text-primary">
+                            <span className="text-xs bg-card px-2 py-1 rounded text-primary-ink font-semibold">
                               {available} cupos libres
                             </span>
                           </button>
@@ -315,6 +315,7 @@ export default function ProductModal({ product, onClose }: { product: Product; o
                 <p className="text-xs uppercase tracking-wider text-muted-foreground">Cantidad</p>
                 <div className="mt-1 flex items-center rounded-xl border border-border/50 bg-secondary/20">
                   <button
+                    aria-label="Disminuir cantidad"
                     onClick={() => setQuantity(q => Math.max(1, q - 1))}
                     disabled={quantity <= 1 || soldOut || checkingOut}
                     className="h-9 w-9 text-lg font-bold text-muted-foreground transition-colors hover:text-foreground disabled:opacity-30"
@@ -323,6 +324,7 @@ export default function ProductModal({ product, onClose }: { product: Product; o
                   </button>
                   <span className="w-10 text-center text-sm font-bold">{quantity}</span>
                   <button
+                    aria-label="Aumentar cantidad"
                     onClick={() => setQuantity(q => Math.min(maxQuantity, q + 1))}
                     disabled={quantity >= maxQuantity || soldOut || checkingOut}
                     className="h-9 w-9 text-lg font-bold text-muted-foreground transition-colors hover:text-foreground disabled:opacity-30"
@@ -333,7 +335,7 @@ export default function ProductModal({ product, onClose }: { product: Product; o
               </div>
               <div className="text-right">
                 <p className="text-xs uppercase tracking-wider text-muted-foreground">Total</p>
-                <p className="mt-1 text-xl font-extrabold text-primary">
+                <p className="mt-1 text-xl font-extrabold text-primary-ink">
                   {formatProductPrice(totalPrice, product.currency)}
                 </p>
               </div>
@@ -341,7 +343,7 @@ export default function ProductModal({ product, onClose }: { product: Product; o
             <Button 
               onClick={handleCheckout} 
               disabled={checkingOut || soldOut || unitPrice === null || slotsLoading || slotsError || (slots.length > 0 && !slotHasCapacity)}
-              className="w-full h-14 text-base font-bold rounded-2xl bg-primary text-black hover:bg-primary/90 hover:scale-[1.02] transition-all shadow-lg shadow-primary/20 disabled:hover:scale-100"
+              className="w-full h-14 text-base font-bold rounded-2xl bg-primary text-primary-foreground hover:bg-primary/90 hover:scale-[1.02] transition-all shadow-lg shadow-primary/20 disabled:hover:scale-100"
             >
               {checkingOut ? <Loader2 className="h-5 w-5 animate-spin mr-2" /> : <ShoppingCart className="h-5 w-5 mr-2" />}
               {checkingOut ? "Procesando..." : soldOut ? "Agotado" : "Comprar Ahora"}
