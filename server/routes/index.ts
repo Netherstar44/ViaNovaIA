@@ -11,6 +11,7 @@ import { beginTwoFactorChallenge } from "../two-factor.js";
 import { getRideById } from "../taxi.storage.js";
 import { bookingsRouter } from "./bookings.routes.js";
 import { socialRouter } from "./social.routes.js";
+import { createPublicProfilesRouter } from "./public-profiles.routes.js";
 import { tripsRouter } from "./trips.routes.js";
 import { paymentsRouter } from "./payments.routes.js";
 import { ensurePaymentSchema } from "../payments.js";
@@ -76,6 +77,7 @@ import {
   type AuthUser,
 } from "../security.js";
 import { verifyGoogleIdToken, assertVerifiedGoogleProfile } from "../google-auth.js";
+import { availableGoogleUsername, publicDisplayName, registrationUsername } from "../account-names.js";
 import { validateUpload } from "../upload-validation.js";
 import { logSecurityEvent } from "../observability.js";
 import {
@@ -327,6 +329,7 @@ export async function registerRoutes(app: Express): Promise<Express> {
 
   app.use("/api/bookings", bookingsRouter);
   app.use("/api/social", socialRouter);
+  app.use("/api/public", createPublicProfilesRouter());
   app.use("/api/trips", tripsRouter);
   app.use("/api/payments", paymentsRouter);
   app.use("/api/payment-methods", async (_req, _res, next) => {
@@ -463,17 +466,17 @@ export async function registerRoutes(app: Express): Promise<Express> {
       ) {
         return res.status(400).json({ message: "Datos de registro no válidos" });
       }
-      const username = sanitizeSingleLine(body.username, 40);
       const email = normalizeEmail(body.email);
       const password = body.password;
-      const name = sanitizeSingleLine(body.name, 120) || username;
 
-      if (!username || !email || !password) {
+      if (!body.username.trim() || !email || !password) {
         return res.status(400).json({ message: "username, email y password son obligatorios" });
       }
-      if (!isValidUsername(username)) {
-        return res.status(400).json({ message: "El usuario debe tener entre 3 y 40 caracteres (letras, números, punto, guion o guion bajo)" });
+      const username = registrationUsername(body.username);
+      if (!username) {
+        return res.status(400).json({ message: "El usuario debe tener entre 3 y 40 caracteres (letras, números, punto, guion o guion bajo); el correo va en otro campo" });
       }
+      const name = publicDisplayName(body.name, username);
       if (!isValidEmail(email)) {
         return res.status(400).json({ message: "El correo electrónico no es válido" });
       }
@@ -854,7 +857,6 @@ export async function registerRoutes(app: Express): Promise<Express> {
       }
 
       const email = normalizeEmail(googleUser.email);
-      const name = sanitizeSingleLine(googleUser.name || googleUser.given_name || email.split("@")[0], 120);
       if (!isValidEmail(email)) {
         return res.status(400).json({ message: "No se pudo obtener el email de Google" });
       }
@@ -863,11 +865,7 @@ export async function registerRoutes(app: Express): Promise<Express> {
       if (user?.deletedAt) return res.status(403).json({ message: "Esta cuenta fue eliminada" });
 
       if (!user) {
-        let username = "";
-        for (let attempt = 0; attempt < 5 && !username; attempt++) {
-          const candidate = sanitizeSingleLine(`${email.split("@")[0]}_${crypto.randomBytes(3).toString("hex")}`, 40);
-          if (isValidUsername(candidate) && !(await storage.getUserByUsername(candidate))) username = candidate;
-        }
+        const username = await availableGoogleUsername(candidate => storage.getUserByUsername(candidate));
         if (!username) return res.status(503).json({ message: "No se pudo crear la cuenta. Intenta de nuevo." });
 
         const randomPassword = crypto.randomBytes(32).toString("hex");
@@ -875,7 +873,7 @@ export async function registerRoutes(app: Express): Promise<Express> {
         user = await storage.createUser({
           username,
           password: hashedPassword,
-          name,
+          name: publicDisplayName(googleUser.name || googleUser.given_name, username),
           email,
           role: "traveler",
           authProvider: "google",
@@ -1108,17 +1106,13 @@ export async function registerRoutes(app: Express): Promise<Express> {
       let user = await storage.getUserByEmail(email);
       if (user?.deletedAt) return res.status(403).json({ message: "Esta cuenta fue eliminada" });
       if (!user) {
-        let username = "";
-        for (let attempt = 0; attempt < 5 && !username; attempt++) {
-          const candidate = `user_${crypto.randomBytes(4).toString("hex")}`;
-          if (!(await storage.getUserByUsername(candidate))) username = candidate;
-        }
+        const username = await availableGoogleUsername(candidate => storage.getUserByUsername(candidate));
         if (!username) return res.status(503).json({ message: "No se pudo crear la cuenta" });
         const hashed = await hashPassword(`google_oauth_${crypto.randomUUID()}`);
         user = await storage.createUser({
           username,
           password: hashed,
-          name: sanitizeSingleLine(verifiedName || email, 120),
+          name: publicDisplayName(verifiedName, username),
           email,
           role: "traveler",
           authProvider: "google",
