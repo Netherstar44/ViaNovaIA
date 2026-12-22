@@ -291,6 +291,83 @@ test("CSRF: origen malicioso, cookie sin origen y bearer con origen ajeno fallan
   assert.equal(allowed.status, 200);
 });
 
+test("CSRF solo exceptúa los POST exactos de webhooks firmados", async () => {
+  const headers = { Origin: "https://otro.invalid" };
+  for (const path of ["/api/payments/wompi/webhook", "/api/payments/wompi/webhook/test", "/api/stripe/webhook"]) {
+    const unrelated = await request(path + "-extra", { method: "POST", headers });
+    assert.equal(unrelated.status, 403);
+    const wrongMethod = await request(path, { method: "PATCH", headers });
+    assert.equal(wrongMethod.status, 403);
+  }
+  const browser = await request("/api/payments/reconcile", { method: "POST", headers });
+  assert.equal(browser.status, 403);
+});
+
+test("pagos requieren sesión, validan datos y no admiten confirmación manual", async () => {
+  for (const [resource, method] of [
+    ["config", "GET"], ["intents", "GET"], ["intents", "POST"], ["intents/12345678", "GET"],
+    ["reconcile", "POST"], ["intents/12345678/sandbox-confirm", "POST"],
+  ]) {
+    const response = await request("/api/payments/" + resource, { method });
+    assert.equal(response.status, 401);
+    assert.match(response.headers.get("cache-control") || "", /no-store/);
+  }
+  const post = (path: string, body: object) => request("/api/payments/" + path, {
+    method: "POST", headers: { ...authHeader(), "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const forged = await post("reconcile", { reference: "VN-PRUEBA", transactionId: "tx-1", status: "APPROVED" });
+  assert.equal(forged.status, 400);
+  const amount = await post("intents", { tripId: "12345678", amountInCents: 1 });
+  assert.equal(amount.status, 400);
+  const invalidKey = await post("intents", { tripId: "12345678", idempotencyKey: "con espacios" });
+  assert.equal(invalidKey.status, 400);
+  assert.equal((await post("intents/12345678/sandbox-confirm", {})).status, 410);
+});
+
+test("webhook HTTP comprueba ambiente y firma en encabezado o cuerpo antes de consultar Wompi", async () => {
+  const { sandboxEnv, signedEvent } = await import("./wompi-fixture.js");
+  const saved = process.env;
+  const transport = globalThis.fetch;
+  const event = signedEvent({ status: "PENDING" });
+  const checksum = event.signature.checksum;
+  const noChecksum = { ...event, signature: { properties: event.signature.properties } };
+  let lookups = 0;
+  const post = (suffix: string, data: object, header?: string) =>
+    transport(baseUrl + "/api/payments/wompi/webhook" + suffix, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json", Origin: "https://otro.invalid",
+        ...(header ? { "X-Event-Checksum": header } : {}),
+      },
+      body: JSON.stringify(data),
+    });
+  try {
+    process.env = { ...saved, ...sandboxEnv, WOMPI_EVENTS_SECRET: "" };
+    globalThis.fetch = async (url) => {
+      lookups++;
+      assert.equal(url, "https://sandbox.wompi.co/v1/transactions/" + event.data.transaction.id);
+      return Response.json({ data: event.data.transaction });
+    };
+    assert.equal((await post("/test", event)).status, 503);
+    process.env.WOMPI_EVENTS_SECRET = sandboxEnv.WOMPI_EVENTS_SECRET;
+    assert.equal((await post("/prod", event)).status, 404);
+    assert.equal((await post("/test", noChecksum)).status, 401);
+    assert.equal((await post("/test", event, "0".repeat(64))).status, 401);
+    assert.equal(lookups, 0);
+    assert.equal((await post("", event)).status, 200);
+    const fromHeader = await post("/test", noChecksum, checksum);
+    assert.equal(fromHeader.status, 200);
+    assert.deepEqual(await fromHeader.json(), { received: true, ignored: "status_not_final" });
+    assert.equal(lookups, 2);
+    globalThis.fetch = async () => new Response(null, { status: 503 });
+    assert.equal((await post("/test", event)).status, 503);
+  } finally {
+    globalThis.fetch = transport;
+    process.env = saved;
+  }
+});
+
 test("CORS: evil no recibe ACAO; origen permitido sí; headers de seguridad presentes", async () => {
   const evil = await fetch(`${corsBase}/ping`, { headers: { Origin: "https://evil.example" } });
   assert.equal(evil.status, 200);

@@ -1,8 +1,18 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 import { sql as drizzleSql } from "drizzle-orm";
-import { getAppBaseUrl, isProduction } from "./config.js";
+import {
+  fetchCanonicalTransaction,
+  gatewaySettings,
+  makeCheckout,
+  maxPaymentCents,
+  providerTransaction,
+  transactionIdPattern,
+  verifyWompiEventChecksum,
+  type CanonicalTransaction,
+} from "./wompi-policy.js";
+import { getAppBaseUrl } from "./config.js";
 import { logSecurityEvent } from "./observability.js";
-import { isPaymentMethodType, type PaymentMethodType } from "./security.js";
+import { isPaymentMethodType, PAYMENT_METHOD_TYPES, type PaymentMethodType } from "./security.js";
 import { getDb } from "./storage.js";
 import { databaseTimestampToIso } from "./time.js";
 import { ensureTripSchema, getTripById, type TripPlan } from "./trips.js";
@@ -15,11 +25,9 @@ import { ensureTripSchema, getTripById, type TripPlan } from "./trips.js";
  *   números de cuenta ni el contenido de un QR. Solo crea una intención de pago
  *   y redirige al checkout de Wompi.
  * - El monto y la referencia se calculan en el servidor a partir del viaje.
- * - El webhook es la única fuente de verdad para marcar un pago como aprobado.
- * - En sandbox se permite una confirmación explícita y auditada, nunca silenciosa.
+ * - La consulta autenticada al proveedor verifica el resultado; el retorno no aprueba pagos.
+ * - Sandbox nunca acredita dinero real ni acepta confirmaciones manuales.
  */
-
-export const WOMPI_SANDBOX_CHECKOUT = "https://checkout.wompi.co/l/test_VPOS_tGKfH8";
 
 export type PaymentIntentStatus =
   | "pending"
@@ -28,7 +36,8 @@ export type PaymentIntentStatus =
   | "paid"
   | "failed"
   | "expired"
-  | "cancelled";
+  | "cancelled"
+  | "requires_review";
 
 export type PaymentIntentDto = {
   id: string;
@@ -65,97 +74,56 @@ function rowsOf(result: any): any[] {
   return [];
 }
 
-function sha256(value: string): string {
-  return crypto.createHash("sha256").update(value).digest("hex");
-}
+type PaymentOwner = { id: string; username: string };
 
-function safeEqualHex(a: string, b: string): boolean {
-  const left = Buffer.from(a.toLowerCase(), "utf8");
-  const right = Buffer.from(b.toLowerCase(), "utf8");
-  if (left.length !== right.length) return false;
-  return crypto.timingSafeEqual(left, right);
-}
+export { computeWompiEventChecksum, verifyWompiEventChecksum } from "./wompi-policy.js";
+export const buildWompiCheckoutUrl = makeCheckout;
 
 export function isPaymentSandbox(): boolean {
-  const flag = String(process.env.PAYMENT_SANDBOX_MODE ?? "").trim().toLowerCase();
-  if (flag === "true") return true;
-  if (flag === "false") return false;
-  return !isProduction();
+  return gatewaySettings().environment === "test";
 }
 
-/** Solo se aceptan URLs de checkout del dominio de Wompi. */
 export function isAllowedWompiCheckoutUrl(value: unknown): boolean {
   try {
     const url = new URL(String(value));
-    if (url.protocol !== "https:") return false;
-    if (url.username || url.password) return false;
-    return url.hostname === "checkout.wompi.co" || url.hostname.endsWith(".wompi.co");
+    return url.protocol === "https:" && url.origin === "https://checkout.wompi.co" &&
+      !url.username && !url.password;
   } catch {
     return false;
   }
 }
 
-export type WompiCheckout = {
-  url: string | null;
-  mode: "signed" | "sandbox_link" | "unavailable";
-  sandbox: boolean;
-};
+function returnUrl(reference: string) {
+  return `${getAppBaseUrl()}/payments?reference=${encodeURIComponent(reference)}`;
+}
 
-/**
- * Construye el checkout hospedado. Si existen llaves de integración se firma
- * la referencia y el monto; si no, en sandbox se usa el enlace de prueba.
- */
-export function buildWompiCheckoutUrl(input: {
-  reference: string;
-  amountInCents: number;
-  currency?: string;
-  redirectUrl: string;
-  expirationTime: string;
-}): WompiCheckout {
-  const publicKey = String(process.env.WOMPI_PUBLIC_KEY ?? "").trim();
-  const integritySecret = String(process.env.WOMPI_INTEGRITY_SECRET ?? "").trim();
-  const currency = input.currency || "COP";
-  const sandbox = isPaymentSandbox() || publicKey.startsWith("pub_test_");
-
-  if (publicKey && integritySecret) {
-    const signature = sha256(
-      `${input.reference}${input.amountInCents}${currency}${input.expirationTime}${integritySecret}`,
-    );
-    const url = new URL("https://checkout.wompi.co/p/");
-    url.searchParams.set("public-key", publicKey);
-    url.searchParams.set("currency", currency);
-    url.searchParams.set("amount-in-cents", String(input.amountInCents));
-    url.searchParams.set("reference", input.reference);
-    url.searchParams.set("signature:integrity", signature);
-    url.searchParams.set("redirect-url", input.redirectUrl);
-    url.searchParams.set("expiration-time", input.expirationTime);
-    return { url: url.toString(), mode: "signed", sandbox };
-  }
-
-  if (isPaymentSandbox()) {
-    const configured = String(process.env.WOMPI_CHECKOUT_URL ?? "").trim();
-    const fallback = configured && isAllowedWompiCheckoutUrl(configured)
-      ? configured
-      : WOMPI_SANDBOX_CHECKOUT;
-    return { url: fallback, mode: "sandbox_link", sandbox: true };
-  }
-
-  return { url: null, mode: "unavailable", sandbox: false };
+// Recalcular también la firma evita reutilizar enlaces antiguos tras rotar secretos,
+// cambiar de ambiente o modificar el monto o la referencia de una intención.
+function currentCheckout(row: any): string | null {
+  if (!row.can_checkout || row.provider !== "wompi" || row.sandbox !== isPaymentSandbox() ||
+      !isAllowedWompiCheckoutUrl(row.checkout_url)) return null;
+  const expected = buildWompiCheckoutUrl({
+    reference: row.reference,
+    amountInCents: Number(row.amount_cents),
+    currency: row.currency,
+    expirationTime: databaseTimestampToIso(row.expires_at) ?? "",
+    redirectUrl: returnUrl(row.reference),
+  });
+  return row.checkout_url === expected.url ? expected.url : null;
 }
 
 export function getPaymentConfig() {
-  const publicKey = String(process.env.WOMPI_PUBLIC_KEY ?? "").trim();
-  const signed = Boolean(publicKey && process.env.WOMPI_INTEGRITY_SECRET);
-  const sandbox = isPaymentSandbox() || publicKey.startsWith("pub_test_");
-  const mode = signed ? (sandbox ? "sandbox" : "live") : sandbox ? "sandbox_link" : "unavailable";
+  const cfg = gatewaySettings();
+  const sandbox = cfg.environment === "test";
   return {
     provider: "wompi" as const,
-    mode,
-    hostedCheckout: true,
+    mode: !cfg.ready ? "unavailable" : sandbox ? "sandbox" : "live",
+    hostedCheckout: cfg.ready,
     sandbox,
-    supports: ["card", "pse", "nequi", "qr", "breb", "cash", "wompi"] as PaymentMethodType[],
-    note:
-      "Los datos bancarios se capturan únicamente en el checkout de Wompi. VIANova nunca los recibe ni los almacena.",
+    supports: cfg.ready ? [...PAYMENT_METHOD_TYPES] : ["cash"],
+    note: !cfg.ready
+      ? "Pasarela no configurada. No se puede realizar un cobro."
+      : "Los datos bancarios se ingresan únicamente en Wompi.",
   };
 }
 
@@ -209,6 +177,11 @@ export function ensurePaymentSchema(): Promise<void> {
       ON payment_intents (reference)
     `);
     await db.execute(drizzleSql`
+      CREATE UNIQUE INDEX IF NOT EXISTS payment_intents_wompi_transaction_idx
+      ON payment_intents (sandbox, (metadata->>'wompiTransactionId'))
+      WHERE provider = 'wompi' AND metadata->>'wompiTransactionId' IS NOT NULL
+    `);
+    await db.execute(drizzleSql`
       CREATE UNIQUE INDEX IF NOT EXISTS payment_intents_idempotency_idx
       ON payment_intents (username, idempotency_key)
       WHERE idempotency_key IS NOT NULL
@@ -228,48 +201,41 @@ export function ensurePaymentSchema(): Promise<void> {
   return schemaPromise;
 }
 
+// El historial conserva el recibo, pero solo la intención vigente del viaje
+// puede abrir el checkout. En lectura no se modifican pagos de otros usuarios.
+const selectIntent = drizzleSql`
+  SELECT p.*, EXISTS (
+    SELECT 1 FROM trips t
+    WHERE t.id = p.trip_id AND t.user_id = p.user_id AND t.username = p.username
+      AND t.payment_intent_id = p.id AND t.status = 'routed' AND t.payment_status = 'pending'
+      AND t.total_estimate * 100 = p.amount_cents AND t.currency = p.currency
+  ) AS can_checkout
+  FROM payment_intents p
+`;
+
 function mapIntent(row: any): PaymentIntentDto {
   const amountInCents = Number(row.amount_cents) || 0;
+  const expiresAt = databaseTimestampToIso(row.expires_at);
+  const open = ["pending", "checkout_opened"].includes(row.status);
+  const expired = open && expiresAt !== null && Date.parse(expiresAt) <= Date.now();
   return {
     id: String(row.id),
     reference: String(row.reference || ""),
     amount: amountInCents / 100,
     amountInCents,
     currency: String(row.currency || "COP"),
-    status: String(row.status || "pending") as PaymentIntentStatus,
-    method: String(row.method || "wompi") as PaymentMethodType,
-    provider: String(row.provider || "wompi") === "cash" ? "cash" : "wompi",
+    status: expired ? "expired" : row.status,
+    method: row.method,
+    provider: row.provider === "cash" ? "cash" : "wompi",
     description: String(row.description || ""),
-    checkoutUrl: row.checkout_url ? String(row.checkout_url) : null,
+    checkoutUrl: open && !expired ? currentCheckout(row) : null,
     sandbox: Boolean(row.sandbox),
     instructions: row.instructions ? String(row.instructions) : null,
     tripId: row.trip_id ? String(row.trip_id) : null,
-    expiresAt: databaseTimestampToIso(row.expires_at),
+    expiresAt,
     paidAt: databaseTimestampToIso(row.paid_at),
     createdAt: databaseTimestampToIso(row.created_at),
   };
-}
-
-async function expireStaleIntents(username?: string): Promise<void> {
-  const db = getDb();
-  if (username) {
-    await db.execute(drizzleSql`
-      UPDATE payment_intents
-      SET status = 'expired', updated_at = now()
-      WHERE username = ${username}
-        AND status IN ('pending', 'checkout_opened')
-        AND expires_at IS NOT NULL
-        AND expires_at < now()
-    `);
-    return;
-  }
-  await db.execute(drizzleSql`
-    UPDATE payment_intents
-    SET status = 'expired', updated_at = now()
-    WHERE status IN ('pending', 'checkout_opened')
-      AND expires_at IS NOT NULL
-      AND expires_at < now()
-  `);
 }
 
 function tripDescription(trip: TripPlan): string {
@@ -281,78 +247,75 @@ function paymentInstructions(method: PaymentMethodType): string | null {
   if (method === "cash") {
     return "Paga en efectivo al proveedor al iniciar el servicio. VIANova no procesa dinero en efectivo.";
   }
-  if (method === "breb") {
-    return "La pasarela mostrará las instrucciones de Bre-B. No compartas tu llave ni datos bancarios por chat.";
-  }
-  if (method === "qr") {
-    return "Abre el checkout y escanea el QR dentro de la pasarela. No envíes imágenes de tu QR por chat.";
-  }
-  return "Completa el pago en la pasarela hospedada. No compartas datos bancarios por chat.";
+  return "Elige uno de los métodos disponibles en Wompi. No compartas datos bancarios por chat.";
+}
+
+function conflict(message: string) {
+  return Object.assign(new Error(message), { status: 409 });
+}
+
+function uniqueViolation(error: any) {
+  return error?.code === "23505" || error?.cause?.code === "23505";
 }
 
 export async function createPaymentIntent(input: CreatePaymentIntentInput): Promise<PaymentIntentDto> {
+  const idempotencyKey = input.idempotencyKey ?? null;
+  if (!isPaymentMethodType(input.method) || (idempotencyKey !== null && !/^[a-zA-Z0-9._-]{1,100}$/.test(idempotencyKey))) {
+    throw Object.assign(new Error("Método o clave de pago inválidos"), { status: 400 });
+  }
+
   await ensurePaymentSchema();
   const db = getDb();
+  const sandbox = isPaymentSandbox();
 
-  if (!isPaymentMethodType(input.method)) {
-    throw Object.assign(new Error("Método de pago inválido"), { status: 400 });
+  // Una clave repetida recupera el recibo original, incluso si la respuesta inicial
+  // se perdió y el webhook llegó antes del reintento. Priorizarla sobre otro pago abierto.
+  async function reusableIntent(): Promise<PaymentIntentDto | null> {
+    const prior = rowsOf(await db.execute(drizzleSql`
+      ${selectIntent}
+      WHERE p.username = ${input.username} AND p.user_id = ${input.userId}
+        AND (p.idempotency_key = ${idempotencyKey} OR (
+          p.trip_id = ${input.tripId} AND p.status IN ('pending', 'checkout_opened')
+          AND (p.expires_at IS NULL OR p.expires_at > now() AT TIME ZONE 'UTC')
+        ))
+      ORDER BY CASE WHEN p.idempotency_key = ${idempotencyKey} THEN 0 ELSE 1 END, p.created_at DESC
+      LIMIT 1
+    `))[0];
+    if (!prior) return null;
+    if (prior.trip_id !== input.tripId || prior.method !== input.method || prior.sandbox !== sandbox) {
+      throw conflict("La clave o el pago pendiente corresponden a otra solicitud");
+    }
+    const dto = mapIntent(prior);
+    if (["pending", "checkout_opened"].includes(dto.status) &&
+        (!prior.can_checkout || (dto.provider !== "cash" && !dto.checkoutUrl))) {
+      throw conflict("La ruta o la configuración cambió. Espera a que expire el pago anterior.");
+    }
+    return dto;
   }
 
+  const prior = await reusableIntent();
+  if (prior) return prior;
   const trip = await getTripById(input.tripId, input.username);
-  if (trip.status !== "routed") {
-    throw Object.assign(new Error("Primero revisa y establece la ruta antes de pagar"), { status: 409 });
+  if (trip.status !== "routed") throw conflict("Primero revisa y establece la ruta antes de pagar");
+  if (trip.paymentStatus === "paid" || trip.paymentStatus === "requires_review" ||
+      (trip.paymentStatus === "sandbox_paid" && sandbox)) {
+    throw conflict("Esta ruta ya tiene un pago registrado");
   }
-  if (trip.paymentStatus === "paid" || trip.paymentStatus === "sandbox_paid") {
-    throw Object.assign(new Error("Esta ruta ya tiene un pago registrado"), { status: 409 });
-  }
-
   const amountInCents = Math.round(Number(trip.totalEstimate) * 100);
-  if (!Number.isFinite(amountInCents) || amountInCents <= 0) {
+  if (!Number.isSafeInteger(amountInCents) || amountInCents <= 0 || amountInCents > maxPaymentCents || trip.currency !== "COP") {
     throw Object.assign(new Error("La ruta no tiene un monto válido para pagar"), { status: 400 });
   }
 
-  const idempotencyKey = input.idempotencyKey
-    ? String(input.idempotencyKey).replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 100) || null
-    : null;
-
-  // Idempotencia explícita y reutilización de un intent vigente para el viaje.
-  if (idempotencyKey) {
-    const prior = rowsOf(
-      await db.execute(drizzleSql`
-        SELECT * FROM payment_intents
-        WHERE username = ${input.username} AND idempotency_key = ${idempotencyKey}
-        LIMIT 1
-      `),
-    )[0];
-    if (prior) return mapIntent(prior);
-  }
-
-  const existing = rowsOf(
-    await db.execute(drizzleSql`
-      SELECT * FROM payment_intents
-      WHERE username = ${input.username}
-        AND trip_id = ${input.tripId}
-        AND status IN ('pending', 'checkout_opened')
-        AND (expires_at IS NULL OR expires_at > now())
-      ORDER BY created_at DESC
-      LIMIT 1
-    `),
-  )[0];
-  if (existing) return mapIntent(existing);
-
-  const reference = `VN-${Date.now().toString(36).toUpperCase()}-${crypto
-    .randomBytes(4)
-    .toString("hex")
-    .toUpperCase()}`;
+  const reference = `VN-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().toUpperCase()}`;
   const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
   const provider = input.method === "cash" ? "cash" : "wompi";
   const checkout = provider === "cash"
-    ? { url: null, mode: "unavailable" as const, sandbox: isPaymentSandbox() }
+    ? { url: null, mode: "unavailable" as const, sandbox }
     : buildWompiCheckoutUrl({
         reference,
         amountInCents,
-        currency: trip.currency || "COP",
-        redirectUrl: `${getAppBaseUrl()}/payments?reference=${encodeURIComponent(reference)}`,
+        currency: trip.currency,
+        redirectUrl: returnUrl(reference),
         expirationTime: expiresAt.toISOString(),
       });
 
@@ -373,269 +336,210 @@ export async function createPaymentIntent(input: CreatePaymentIntentInput): Prom
     stops: trip.stops.length,
   };
 
-  const inserted = rowsOf(
-    await db.execute(drizzleSql`
+  const intentId = crypto.randomUUID();
+  // El bloqueo de la fila del viaje y el INSERT forman una única sentencia.
+  // Si dos clientes compiten, solo el primero puede reclamar la intención vigente.
+  let inserted;
+  try {
+    inserted = rowsOf(await db.execute(drizzleSql`
+      WITH claimed AS (
+        UPDATE trips SET payment_status = 'pending', payment_intent_id = ${intentId},
+          paid_at = NULL, updated_at = now()
+        WHERE id = ${trip.id} AND username = ${input.username} AND user_id = ${input.userId}
+          AND status = 'routed' AND payment_intent_id IS NOT DISTINCT FROM ${trip.paymentIntentId}
+          AND payment_status NOT IN ('paid', 'requires_review')
+          AND (payment_status <> 'sandbox_paid' OR NOT ${sandbox}::boolean)
+          AND total_estimate * 100 = ${amountInCents} AND currency = 'COP'
+          AND NOT EXISTS (
+            SELECT 1 FROM payment_intents prev WHERE prev.id = trips.payment_intent_id
+              AND prev.status IN ('pending', 'checkout_opened')
+              AND (prev.expires_at IS NULL OR prev.expires_at > now() AT TIME ZONE 'UTC')
+          )
+        RETURNING id
+      )
       INSERT INTO payment_intents (
-        user_id, username, trip_id, reference, provider, method, amount_cents,
+        id, user_id, username, trip_id, reference, provider, method, amount_cents,
         currency, status, description, checkout_url, sandbox, instructions,
         idempotency_key, metadata, expires_at
-      ) VALUES (
-        ${input.userId}, ${input.username}, ${trip.id}, ${reference}, ${provider},
-        ${input.method}, ${amountInCents}, ${trip.currency || "COP"}, ${status},
+      )
+      SELECT ${intentId}, ${input.userId}, ${input.username}, ${trip.id}, ${reference}, ${provider},
+        ${input.method}, ${amountInCents}, ${trip.currency}, ${status},
         ${tripDescription(trip)}, ${checkout.url}, ${checkout.sandbox},
         ${instructions}, ${idempotencyKey},
-        CAST(${JSON.stringify(metadata)} AS jsonb), ${drizzleSql`now() + interval '30 minutes'`}
-      )
-      RETURNING *
-    `),
-  )[0];
+        CAST(${JSON.stringify(metadata)} AS jsonb), ${expiresAt.toISOString()}::timestamptz AT TIME ZONE 'UTC'
+      FROM claimed
+      RETURNING *, true AS can_checkout
+    `))[0];
+  } catch (error) {
+    if (!uniqueViolation(error)) throw error;
+    // Una colisión de clave revierte también el UPDATE, y se verifica el ganador.
+  }
+  if (!inserted) {
+    const winner = await reusableIntent();
+    if (winner) return winner;
+    throw conflict("La ruta cambió. Actualiza para recuperar el pago vigente.");
+  }
 
-  if (!inserted) throw new Error("No se pudo crear la intención de pago");
-
-  await db.execute(drizzleSql`
-    UPDATE trips
-    SET payment_status = 'pending', payment_intent_id = ${inserted.id}, updated_at = now()
-    WHERE id = ${trip.id} AND username = ${input.username}
-  `);
-
-  logSecurityEvent("payment.intent_created", {
-    intentId: inserted.id,
-    reference,
-    username: input.username,
-    method: input.method,
-    amountInCents,
-    sandbox: checkout.sandbox,
-  });
+  logSecurityEvent("payment.intent_created", { sandbox: checkout.sandbox });
 
   return mapIntent(inserted);
 }
 
-export async function getPaymentIntent(id: string, username: string, isAdmin = false): Promise<PaymentIntentDto> {
+export async function getPaymentIntent(id: string, user: PaymentOwner, isAdmin = false): Promise<PaymentIntentDto> {
   await ensurePaymentSchema();
-  await expireStaleIntents(isAdmin ? undefined : username);
-  const db = getDb();
-  const rows = rowsOf(
-    await db.execute(drizzleSql`
-      SELECT * FROM payment_intents WHERE id = ${id} LIMIT 1
-    `),
-  );
-  const intent = rows[0];
+  const intent = rowsOf(await getDb().execute(drizzleSql`
+    ${selectIntent}
+    WHERE p.id = ${id} AND (${isAdmin}::boolean OR (p.username = ${user.username} AND p.user_id = ${user.id}))
+    LIMIT 1
+  `))[0];
   if (!intent) throw Object.assign(new Error("Pago no encontrado"), { status: 404 });
-  if (!isAdmin && String(intent.username) !== username) {
-    throw Object.assign(new Error("Pago no encontrado"), { status: 404 });
-  }
+  if (intent.user_id !== user.id) intent.can_checkout = false;
   return mapIntent(intent);
 }
 
 export async function listPaymentIntents(
-  username: string,
+  user: PaymentOwner,
   options: { tripId?: string | null; limit?: number } = {},
 ): Promise<PaymentIntentDto[]> {
   await ensurePaymentSchema();
-  await expireStaleIntents(username);
-  const db = getDb();
   const limit = Math.min(Math.max(Math.trunc(options.limit ?? 20), 1), 50);
-  const rows = options.tripId
-    ? rowsOf(
-        await db.execute(drizzleSql`
-          SELECT * FROM payment_intents
-          WHERE username = ${username} AND trip_id = ${options.tripId}
-          ORDER BY created_at DESC
-          LIMIT ${limit}
-        `),
-      )
-    : rowsOf(
-        await db.execute(drizzleSql`
-          SELECT * FROM payment_intents
-          WHERE username = ${username}
-          ORDER BY created_at DESC
-          LIMIT ${limit}
-        `),
-      );
+  const filter = options.tripId ? drizzleSql`AND p.trip_id = ${options.tripId}` : drizzleSql``;
+  const rows = rowsOf(await getDb().execute(drizzleSql`
+    ${selectIntent}
+    WHERE p.username = ${user.username} AND p.user_id = ${user.id} ${filter}
+    ORDER BY p.created_at DESC
+    LIMIT ${limit}
+  `));
   return rows.map(mapIntent);
 }
 
-/**
- * Confirmación de sandbox. No es una aprobación real: se marca explícitamente
- * como `sandbox_paid` y solo se permite si el servidor está en modo sandbox.
- */
-export async function confirmSandboxPayment(
-  id: string,
-  username: string,
-): Promise<PaymentIntentDto> {
+export type EventResult = { received: true; ignored?: string };
+type WompiSettle = (tx: CanonicalTransaction, sandbox: boolean) => Promise<EventResult>;
+
+export async function settleIntent(tx: CanonicalTransaction, sandbox: boolean): Promise<EventResult> {
+  if (tx.status === "PENDING") return { received: true, ignored: "status_not_final" };
+  if (tx.environment && tx.environment !== (sandbox ? "test" : "prod")) {
+    return { received: true, ignored: "event_or_environment" };
+  }
   await ensurePaymentSchema();
-  if (!isPaymentSandbox()) {
-    throw Object.assign(new Error("La confirmación sandbox está deshabilitada"), { status: 403 });
-  }
-  const db = getDb();
-  // Una intención puede seguir en `pending` aunque su `expires_at` ya pasó si
-  // nadie consultó la lista. Expirarla antes de confirmar evita aprobar un
-  // pago vencido desde el botón sandbox.
-  await expireStaleIntents(username);
-  const rows = rowsOf(
-    await db.execute(drizzleSql`
-      SELECT * FROM payment_intents WHERE id = ${id} AND username = ${username} LIMIT 1
-    `),
-  );
-  const intent = rows[0];
-  if (!intent) throw Object.assign(new Error("Pago no encontrado"), { status: 404 });
-  const status = String(intent.status);
-  if (status === "sandbox_paid" || status === "paid") {
-    return mapIntent(intent);
-  }
-  if (!["pending", "checkout_opened"].includes(status)) {
-    throw Object.assign(
-      new Error(
-        status === "expired"
-          ? "El pago expiró. Crea una nueva intención para continuar."
-          : "El pago ya no está pendiente de confirmación.",
-      ),
-      { status: 409 },
-    );
-  }
-
-  const updated = rowsOf(
-    await db.execute(drizzleSql`
-      UPDATE payment_intents
-      SET status = 'sandbox_paid', paid_at = now(), updated_at = now()
-      WHERE id = ${id} AND username = ${username}
-      RETURNING *
-    `),
-  )[0];
-
-  if (intent.trip_id) {
-    await db.execute(drizzleSql`
-      UPDATE trips
-      SET payment_status = 'sandbox_paid', paid_at = now(), updated_at = now()
-      WHERE id = ${intent.trip_id}
-        AND username = ${username}
-        AND payment_intent_id = ${id}
-    `);
-  }
-
-  logSecurityEvent("payment.sandbox_confirmed", {
-    intentId: id,
-    username,
-    reference: String(intent.reference || ""),
-  });
-
-  return mapIntent(updated || intent);
-}
-
-function getPath(source: any, path: string): unknown {
-  return String(path)
-    .split(".")
-    .filter(Boolean)
-    .reduce((current: any, key: string) => (current == null ? undefined : current[key]), source);
-}
-
-/**
- * Firma de eventos de Wompi: SHA256(propiedades concatenadas + timestamp +
- * secreto de eventos). Se usa comparación en tiempo constante.
- */
-export function computeWompiEventChecksum(payload: any, secret: string): string | null {
-  const properties = payload?.signature?.properties;
-  if (!Array.isArray(properties) || properties.length === 0) return null;
-  if (payload?.timestamp === undefined || payload?.timestamp === null) return null;
-
-  const values: string[] = [];
-  for (const property of properties) {
-    const value = getPath(payload?.data, String(property));
-    if (value === undefined || value === null) return null;
-    values.push(String(value));
-  }
-  return sha256(`${values.join("")}${String(payload.timestamp)}${secret}`);
-}
-
-export function verifyWompiEventChecksum(
-  payload: any,
-  receivedChecksum: unknown,
-  secret: string,
-): boolean {
-  const expected = computeWompiEventChecksum(payload, secret);
-  const received = String(receivedChecksum ?? "").trim();
-  return Boolean(expected && received && safeEqualHex(expected, received));
-}
-
-/**
- * Procesa un evento ya verificado. La referencia y el monto se comparan con la
- * intención local antes de cambiar cualquier estado.
- */
-export async function processWompiEvent(payload: any): Promise<{ received: true; ignored?: string }> {
-  await ensurePaymentSchema();
-  const transaction = payload?.data?.transaction;
-  if (!transaction) return { received: true, ignored: "missing_transaction" };
-
-  const reference = String(transaction.reference || "").trim();
-  if (!reference) return { received: true, ignored: "missing_reference" };
-
-  const db = getDb();
-  const rows = rowsOf(
-    await db.execute(drizzleSql`
-      SELECT * FROM payment_intents WHERE reference = ${reference} LIMIT 1
-    `),
-  );
-  const intent = rows[0];
-  if (!intent) {
-    logSecurityEvent("payment.webhook_unknown_reference", { reference });
-    return { received: true, ignored: "unknown_reference" };
-  }
-
-  const amountInCents = Number(transaction.amount_in_cents);
-  const currency = String(transaction.currency || "COP").toUpperCase();
-  if (
-    !Number.isFinite(amountInCents) ||
-    amountInCents !== Number(intent.amount_cents) ||
-    currency !== String(intent.currency || "COP").toUpperCase()
-  ) {
-    logSecurityEvent("payment.webhook_amount_mismatch", {
-      reference,
-      expectedAmount: Number(intent.amount_cents),
-      receivedAmount: amountInCents,
-      expectedCurrency: String(intent.currency || "COP"),
-      receivedCurrency: currency,
-    });
-    return { received: true, ignored: "amount_mismatch" };
-  }
-
-  const wompiStatus = String(transaction.status || "").toUpperCase();
-  const nextStatus: PaymentIntentStatus | null =
-    wompiStatus === "APPROVED"
-      ? "paid"
-      : ["DECLINED", "VOIDED", "ERROR"].includes(wompiStatus)
-        ? "failed"
-        : null;
-
-  if (!nextStatus) return { received: true, ignored: "status_not_final" };
-
-  const updated = rowsOf(
-    await db.execute(drizzleSql`
-      UPDATE payment_intents
-      SET status = ${nextStatus},
-          paid_at = CASE WHEN ${nextStatus} = 'paid' THEN now() ELSE paid_at END,
+  const paid = tx.status === "APPROVED";
+  const target = paid ? (sandbox ? "sandbox_paid" : "paid") : "failed";
+  const voided = tx.status === "VOIDED";
+  // En Neon HTTP una única sentencia conserva atomicidad. Una aprobación tardía
+  // exige que se iniciara a tiempo y que el mismo viaje siga siendo pagable.
+  let result;
+  try {
+    result = rowsOf(await getDb().execute(drizzleSql`
+      WITH locked AS (
+        SELECT t.payment_intent_id, t.status, t.total_estimate, t.currency, t.payment_status
+        FROM trips t JOIN payment_intents p ON p.trip_id = t.id
+        WHERE p.reference = ${tx.reference} AND t.username = p.username AND t.user_id = p.user_id
+        FOR UPDATE OF t
+      ), receipt AS (
+        UPDATE payment_intents AS p SET
+          status = CASE
+            WHEN ${voided}::boolean AND p.status IN ('paid', 'sandbox_paid') THEN 'requires_review'
+            WHEN ${paid}::boolean AND NOT EXISTS (
+              SELECT 1 FROM locked WHERE locked.payment_intent_id = p.id
+                AND locked.status = 'routed' AND locked.payment_status IN ('pending', 'expired')
+                AND locked.total_estimate * 100 = p.amount_cents AND locked.currency = p.currency
+                AND COALESCE(${tx.created_at ?? null}::timestamptz, now()) AT TIME ZONE 'UTC' < p.expires_at
+            ) THEN 'requires_review'
+            ELSE ${target}
+          END,
+          paid_at = CASE WHEN ${paid && !sandbox}::boolean THEN COALESCE(p.paid_at, now()) ELSE p.paid_at END,
+          metadata = COALESCE(p.metadata, '{}'::jsonb) || jsonb_build_object('wompiTransactionId', ${tx.id}::text),
           updated_at = now()
-      WHERE id = ${intent.id} AND status <> 'paid'
-      RETURNING *
-    `),
-  )[0];
-
-  if (!updated) return { received: true, ignored: "already_processed" };
-
-  if (intent.trip_id) {
-    await db.execute(drizzleSql`
-      UPDATE trips
-      SET payment_status = ${nextStatus},
-          paid_at = CASE WHEN ${nextStatus} = 'paid' THEN now() ELSE paid_at END,
+        WHERE p.reference = ${tx.reference} AND p.provider = 'wompi'
+          AND p.amount_cents = ${tx.amount_in_cents} AND p.currency = ${tx.currency} AND p.sandbox = ${sandbox}
+          AND (p.metadata->>'wompiTransactionId' IS NULL OR p.metadata->>'wompiTransactionId' = ${tx.id})
+          AND (p.status IN ('pending', 'checkout_opened', 'expired') OR (
+            ${voided}::boolean AND p.status IN ('paid', 'sandbox_paid') AND p.metadata->>'wompiTransactionId' = ${tx.id}
+          ))
+        RETURNING p.id, p.trip_id, p.status, p.user_id, p.username, p.paid_at
+      ), synced AS (
+        UPDATE trips t SET payment_status = r.status,
+          paid_at = CASE WHEN r.status = 'paid' THEN r.paid_at ELSE NULL END,
           updated_at = now()
-      WHERE id = ${intent.trip_id} AND payment_intent_id = ${intent.id}
-    `);
+        FROM receipt r
+        WHERE t.id = r.trip_id AND t.payment_intent_id = r.id
+          AND t.username = r.username AND t.user_id = r.user_id
+          AND (t.payment_status IN ('pending', 'expired') OR
+            (r.status = 'requires_review' AND t.payment_status IN ('paid', 'sandbox_paid')))
+        RETURNING t.id
+      ) SELECT id, status FROM receipt
+    `));
+  } catch (error) {
+    if (!uniqueViolation(error)) throw error;
+    return { received: true, ignored: "duplicate_transaction" };
   }
-
-  logSecurityEvent("payment.webhook_processed", {
-    intentId: String(intent.id),
-    reference,
-    status: nextStatus,
-  });
-
+  if (!result.length) return { received: true, ignored: "duplicate_or_unmatched" };
+  logSecurityEvent("payment.reconciled", { status: String(result[0].status), sandbox });
   return { received: true };
+}
+
+export async function handleWompiEvent(payload: any, checksum: unknown, deps: {
+  config?: ReturnType<typeof gatewaySettings>;
+  lookup?: typeof fetchCanonicalTransaction;
+  settle?: WompiSettle;
+} = {}): Promise<{ code: number; body: EventResult | { message: string } }> {
+  const cfg = deps.config ?? gatewaySettings();
+  if (!cfg.ready) return { code: 503, body: { message: "Wompi no configurado" } };
+  const bodyChecksum = payload?.signature?.checksum;
+  if (!verifyWompiEventChecksum(payload, checksum, cfg.eventsSecret) ||
+      (bodyChecksum !== undefined && !verifyWompiEventChecksum(payload, bodyChecksum, cfg.eventsSecret))) {
+    return { code: 401, body: { message: "Firma no válida" } };
+  }
+  if (payload.event !== "transaction.updated" || payload.environment !== cfg.environment) {
+    return { code: 200, body: { received: true, ignored: "event_or_environment" } };
+  }
+  const parsed = providerTransaction.safeParse(payload.data?.transaction);
+  if (!parsed.success || !payload.signature.properties.includes("transaction.id")) {
+    return { code: 400, body: { message: "Datos de transacción no válidos" } };
+  }
+  const eventTx = parsed.data;
+  const tx = await (deps.lookup ?? fetchCanonicalTransaction)(eventTx.id, cfg);
+  if (eventTx.id !== tx.id || eventTx.reference !== tx.reference ||
+      eventTx.amount_in_cents !== tx.amount_in_cents || eventTx.currency !== tx.currency ||
+      (eventTx.environment && eventTx.environment !== cfg.environment)) {
+    return { code: 200, body: { received: true, ignored: "transaction_mismatch" } };
+  }
+  if (eventTx.status !== tx.status) {
+    // La vista de consulta puede ir detrás del webhook. No acreditar un estado discordante.
+    return { code: 503, body: { message: "Wompi todavía no ha confirmado el estado final" } };
+  }
+  if (tx.status === "PENDING") return { code: 200, body: { received: true, ignored: "status_not_final" } };
+  return { code: 200, body: await (deps.settle ?? settleIntent)(tx, cfg.environment === "test") };
+}
+
+/** El retorno aporta un ID. Nunca se acepta su estado ni su monto como comprobante. */
+export async function reconcilePaymentReturn(
+  user: PaymentOwner, reference: string, transactionId: string,
+): Promise<PaymentIntentDto> {
+  const cfg = gatewaySettings();
+  if (!cfg.ready) throw Object.assign(new Error("La pasarela no está configurada"), { status: 503 });
+  if (!transactionIdPattern.test(transactionId)) {
+    throw Object.assign(new Error("Identificador no válido"), { status: 400 });
+  }
+  await ensurePaymentSchema();
+  const intent = rowsOf(await getDb().execute(drizzleSql`
+    SELECT * FROM payment_intents
+    WHERE username = ${user.username} AND user_id = ${user.id} AND reference = ${reference}
+      AND provider = 'wompi' AND sandbox = ${cfg.environment === "test"}
+    LIMIT 1
+  `))[0];
+  if (!intent) throw Object.assign(new Error("Pago no encontrado"), { status: 404 });
+  const knownId = intent.metadata?.wompiTransactionId;
+  if (knownId && knownId !== transactionId) throw conflict("La transacción no corresponde a este pago");
+  let tx: CanonicalTransaction;
+  try {
+    tx = await fetchCanonicalTransaction(transactionId, cfg);
+  } catch {
+    throw Object.assign(new Error("No se pudo verificar el pago con Wompi"), { status: 503 });
+  }
+  if (tx.reference !== intent.reference || tx.amount_in_cents !== Number(intent.amount_cents) || tx.currency !== intent.currency) {
+    throw conflict("La transacción no corresponde a este pago");
+  }
+  if (tx.status !== "PENDING") await settleIntent(tx, cfg.environment === "test");
+  return getPaymentIntent(String(intent.id), user);
 }

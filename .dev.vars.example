@@ -22,11 +22,12 @@ PUBLIC_URL=http://localhost:8787
 CORS_ALLOWED_ORIGINS=http://localhost:8787
 GOOGLE_REDIRECT_URI=http://localhost:8787/api/auth/google
 
-# Wompi sandbox. El enlace de prueba funciona sin llaves; con llaves se firma
-# el monto y la referencia. El webhook exige WOMPI_EVENTS_SECRET.
+# Checkout hospedado: las cuatro claves deben pertenecer al mismo ambiente.
+# Configurar solo en los gestores de secretos del backend, nunca en VITE_*.
 PAYMENT_SANDBOX_MODE=true
-WOMPI_CHECKOUT_URL=https://checkout.wompi.co/l/test_VPOS_tGKfH8
+WOMPI_ENABLE_LIVE=false
 WOMPI_PUBLIC_KEY=
+WOMPI_PRIVATE_KEY=
 WOMPI_INTEGRITY_SECRET=
 WOMPI_EVENTS_SECRET=
 
