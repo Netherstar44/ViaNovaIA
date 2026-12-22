@@ -480,7 +480,9 @@ ViaNovaIA/
 
 Las cuatro últimas rutas se generan desde `seoPages` en `shared/seo-content.ts`; cada una tiene HTML prerenderizado y entrada en `sitemap.xml`.
 
-El menú de proveedores distingue **Mi negocio** (`/provider-dashboard`), **Mis servicios** (`/my-products`) y **Mis productos** (`/products`). El acceso depende del rol activo.
+La portada, el catálogo público y las guías no requieren iniciar sesión. Tras el acceso, el viajero y los proveedores van a `/dashboard`, el taxista a `/taxi-dashboard` y el administrador a `/admin` (mantiene el acceso a sus analíticas desde `/dashboard`). Una cuenta de viajero con selección inicial pendiente pasa por `/select-role` antes de entrar al panel.
+
+`/products` gestiona productos del marketplace. Los servicios conservan su editor en `/products?seccion=servicios`; el enlace anterior `/my-products` sigue funcionando para proveedores y taxistas. `/provider-dashboard` conserva el panel de negocio, incluido su acceso desde Android. Los controles de rutas solo deciden la navegación: la sesión, los roles y la propiedad se siguen comprobando en el servidor.
 
 ---
 

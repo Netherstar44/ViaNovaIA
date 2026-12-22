@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
@@ -15,10 +14,6 @@ export default function AdminDashboard() {
     queryKey: ["/api/admin/stats"],
     enabled: isAdmin,
   });
-
-  useEffect(() => {
-    if (!isAdmin) setLocation("/");
-  }, [isAdmin, setLocation]);
 
   if (!isAdmin) return null;
 

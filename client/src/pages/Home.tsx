@@ -78,7 +78,7 @@ const Comments = lazy(() => import("@/components/Comments"));
 
 export default function Home() {
   const { t, i18n } = useTranslation();
-  const { user, loading } = useAuth();
+  const { user } = useAuth();
   const [, setLocation] = useLocation();
 
   // View Mode: 'landing' (initial grid) or 'dashboard' (detail view)
@@ -117,14 +117,6 @@ export default function Home() {
 
   // La portada es pública: un visitante anónimo puede explorar servicios y
   // mapas. Solo las acciones protegidas (reservar, publicar, viajar) piden login.
-
-  // New accounts without a chosen role go through the role picker. Keep this
-  // navigation in an effect so React never performs side effects while rendering.
-  useEffect(() => {
-    if (!loading && user?.roleChangedAt === null && user.role === "traveler") {
-      setLocation("/select-role");
-    }
-  }, [loading, setLocation, user?.role, user?.roleChangedAt]);
 
   // No pedir ubicación hasta que el visitante elija una función que la necesite.
   useEffect(() => {

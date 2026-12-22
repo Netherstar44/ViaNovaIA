@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { MotionConfig } from "framer-motion";
-import { Switch, Route, Redirect } from "wouter";
+import { Switch, Route, Redirect, useSearch } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -8,6 +8,7 @@ import AppLoader from "@/components/AppLoader";
 import SmoothScroll from "@/components/SmoothScroll";
 import AiOrb from "@/components/AiOrb";
 import SystemBarsSync from "@/components/SystemBarsSync";
+import RoleGate from "@/components/RoleGate";
 
 // Carga diferida por ruta: el catálogo inicial no descarga dashboards, taxi,
 // social, administración ni el visor 3D hasta que el usuario los visita.
@@ -70,6 +71,14 @@ function ChatbotHost() {
   );
 }
 
+function ProductsRoute() {
+  const search = useSearch();
+  if (new URLSearchParams(search).get("seccion") === "servicios") {
+    return <RoleGate route="services"><MyProducts /></RoleGate>;
+  }
+  return <RoleGate route="products"><ProductManager /></RoleGate>;
+}
+
 function Router() {
   return (
     <>
@@ -81,27 +90,27 @@ function Router() {
         </Route>
         <Route path="/" component={Home} />
         <Route path="/login" component={Login} />
-        <Route path="/select-role" component={RoleSelection} />
-        <Route path="/settings" component={AccountSettings} />
-        <Route path="/profile" component={Profile} />
-        <Route path="/my-products" component={MyProducts} />
-        <Route path="/notifications" component={Notifications} />
-        <Route path="/dashboard" component={Dashboard} />
-        <Route path="/payments" component={Payments} />
-        <Route path="/admin" component={AdminDashboard} />
+        <Route path="/select-role"><RoleGate route="onboarding"><RoleSelection /></RoleGate></Route>
+        <Route path="/settings"><RoleGate><AccountSettings /></RoleGate></Route>
+        <Route path="/profile"><RoleGate><Profile /></RoleGate></Route>
+        <Route path="/my-products"><RoleGate route="legacy-services" /></Route>
+        <Route path="/notifications"><RoleGate><Notifications /></RoleGate></Route>
+        <Route path="/dashboard"><RoleGate><Dashboard /></RoleGate></Route>
+        <Route path="/payments"><RoleGate><Payments /></RoleGate></Route>
+        <Route path="/admin"><RoleGate route="admin"><AdminDashboard /></RoleGate></Route>
 
         {/* ── Taxi ── */}
-        <Route path="/taxi-dashboard" component={TaxiDashboard} />
-        <Route path="/taxi/ride/:id" component={RideDetail} />
-        <Route path="/taxi/earnings" component={TaxiEarnings} />
-        <Route path="/request-ride" component={RequestRide} />
-        <Route path="/ride-history" component={RideHistory} />
+        <Route path="/taxi-dashboard"><RoleGate route="taxi"><TaxiDashboard /></RoleGate></Route>
+        <Route path="/taxi/ride/:id"><RoleGate><RideDetail /></RoleGate></Route>
+        <Route path="/taxi/earnings"><RoleGate route="taxi"><TaxiEarnings /></RoleGate></Route>
+        <Route path="/request-ride"><RoleGate><RequestRide /></RoleGate></Route>
+        <Route path="/ride-history"><RoleGate><RideHistory /></RoleGate></Route>
         <Route path="/social" component={SocialFeed} />
-        <Route path="/messages" component={Messages} />
+        <Route path="/messages"><RoleGate><Messages /></RoleGate></Route>
         <Route path="/u/:username" component={UserProfile} />
         <Route path="/privacy" component={Privacy} />
-        <Route path="/products" component={ProductManager} />
-        <Route path="/provider-dashboard" component={ProviderDashboard} />
+        <Route path="/products" component={ProductsRoute} />
+        <Route path="/provider-dashboard"><RoleGate route="provider"><ProviderDashboard /></RoleGate></Route>
         <Route path="/explore" component={ProductStore} />
 
         {/* Guías públicas con contenido prerenderizado para buscadores. */}

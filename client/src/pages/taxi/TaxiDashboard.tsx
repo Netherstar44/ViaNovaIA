@@ -1,5 +1,4 @@
 import { apiBase } from "@/lib/queryClient";
-import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useLocation } from "wouter";
 import { Car, DollarSign, WifiOff, MapPin, RefreshCw, ChevronRight } from "lucide-react";
@@ -44,12 +43,6 @@ export default function TaxiDashboard() {
   const todayEarnings = earningsData?.earnings
     ?.filter((e: any) => new Date(e.createdAt).toDateString() === new Date().toDateString())
     ?.reduce((acc: number, e: any) => acc + e.amount, 0) ?? 0;
-
-  // Redirects AFTER all hooks
-  useEffect(() => {
-    if (!user) setLocation("/login");
-    else if (user.role !== "taxi") setLocation("/dashboard");
-  }, [user, setLocation]);
 
   if (!user || user.role !== "taxi") return null;
 

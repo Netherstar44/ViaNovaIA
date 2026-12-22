@@ -1,5 +1,6 @@
 import { Link, useLocation } from "wouter";
-import { useAuth, UserRole } from "@/lib/auth";
+import { useAuth, type UserRole } from "@/lib/auth";
+import { managesProducts, managesServices, roleHome, servicesPath } from "@/lib/role-home";
 import { LogOut, User, Settings, Package, Building2, Utensils, TentTree, Car, Clock, Languages, Globe, Compass, Sun, Moon, LayoutDashboard, Shield, Check, Bell } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useTranslation } from "react-i18next";
@@ -37,7 +38,7 @@ export default function Navbar() {
     const result = await switchActiveRole(nextRole);
     if (result.ok) {
       toast({ title: "Rol cambiado", description: `Ahora estás usando VIANova como ${getRoleLabel(nextRole)}.` });
-      setLocation("/dashboard");
+      setLocation(roleHome(useAuth.getState().user?.role));
     } else {
       toast({ title: "No se pudo cambiar el rol", description: result.message, variant: "destructive" });
     }
@@ -92,7 +93,8 @@ export default function Navbar() {
     }
   };
 
-  const isProvider = user?.role && user.role !== 'traveler' && user.role !== 'admin';
+  const panelPath = roleHome(user?.role);
+  const isProvider = managesServices(user?.role);
 
   return (
     <nav
@@ -150,10 +152,10 @@ export default function Navbar() {
               </button>
               {user && (
                 <button
-                  aria-current={location === "/dashboard" ? "page" : undefined}
-                onClick={() => setLocation("/dashboard")}
+                  aria-current={location === panelPath ? "page" : undefined}
+                onClick={() => setLocation(panelPath)}
                   className={`flex items-center gap-2 rounded-full border px-3 py-2.5 text-sm font-medium transition-all ${
-                    location === "/dashboard"
+                    location === panelPath
                       ? "border-primary/40 bg-primary/10 text-primary-ink"
                       : "border-transparent text-muted-foreground hover:bg-primary/5 hover:text-primary-ink"
                   }`}
@@ -267,7 +269,7 @@ export default function Navbar() {
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator className="bg-border" />
                   
-                  <DropdownMenuItem onClick={() => setLocation("/dashboard")} className="cursor-pointer gap-2">
+                  <DropdownMenuItem onClick={() => setLocation(panelPath)} className="cursor-pointer gap-2">
                     <LayoutDashboard className="h-4 w-4 text-primary-ink" />
                     {t('navbar.dashboard', 'Mi Panel')}
                   </DropdownMenuItem>
@@ -332,13 +334,15 @@ export default function Navbar() {
                     <DropdownMenuItem onClick={() => setLocation("/provider-dashboard")} className="cursor-pointer gap-2">
                       <Building2 className="h-4 w-4 text-primary-ink" /> Mi negocio
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setLocation("/my-products")} className="cursor-pointer gap-2">
+                    <DropdownMenuItem onClick={() => setLocation(servicesPath)} className="cursor-pointer gap-2">
                       <Compass className="h-4 w-4 text-primary-ink" /> Mis servicios
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setLocation("/products")} className="cursor-pointer gap-2">
-                      <Package className="h-4 w-4 text-primary-ink" />
-                      {t('navbar.products', 'Mis Productos')}
-                    </DropdownMenuItem>
+                    {managesProducts(user.role) && (
+                      <DropdownMenuItem onClick={() => setLocation("/products")} className="cursor-pointer gap-2">
+                        <Package className="h-4 w-4 text-primary-ink" />
+                        {t('navbar.products', 'Mis Productos')}
+                      </DropdownMenuItem>
+                    )}
                     </>
                   )}
 

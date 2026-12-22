@@ -1,7 +1,7 @@
 import { apiBase } from "@/lib/queryClient";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
-import { useLocation } from "wouter";
+import { managesServices } from "@/lib/role-home";
 import Navbar from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,8 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import ProviderCalendar from "@/components/ProviderCalendar";
 
 export default function ProviderDashboard() {
-  const { user, isAuthenticated, loading } = useAuth();
-  const [_, setLocation] = useLocation();
+  const { user } = useAuth();
   const { toast } = useToast();
 
   const [name, setName] = useState<string>('');
@@ -68,13 +67,7 @@ export default function ProviderDashboard() {
     return () => controller.abort();
   }, [user?.username, servicesReloadKey]);
 
-  const isBlockedRole = !isAuthenticated || !user || user.role === 'traveler' || user.role === 'admin';
-
-  useEffect(() => {
-    if (!loading && isBlockedRole) setLocation(user?.role === "admin" ? "/admin" : "/");
-  }, [loading, isBlockedRole, user?.role, setLocation]);
-
-  if (isBlockedRole) return null;
+  if (!managesServices(user?.role)) return null;
 
   const getRoleIcon = () => {
     switch (user?.role) {
