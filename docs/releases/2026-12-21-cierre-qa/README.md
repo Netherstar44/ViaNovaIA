@@ -20,7 +20,7 @@ Se actualizó `semver` en el lockfile, sin cambiar sus versiones mayores ni Exce
 
 ## P4 · Rutas por rol
 
-Navegación unificada para cada rol y URL directa sin renderizar contenido restringido mientras se comprueba la sesión. `/my-products` lleva a `/products?seccion=servicios` para proveedor o taxi; para otros roles con sesión, a `/settings`. Se conservan `/dashboard` para analíticas de administración y `/provider-dashboard` para enlaces existentes del APK. QA focal: 4 pruebas de la matriz y 10 recorridos Chromium con sesiones de prueba simuladas, los siete roles, anchos 360/768/1440 y cinco temas. Se conservan los controles del servidor; una redirección de UI no concede permisos.
+Navegación unificada para cada rol y URL directa sin renderizar contenido restringido mientras se comprueba la sesión. `/my-products` lleva a `/products?seccion=servicios` para proveedor o taxi; para otros roles con sesión, a `/settings`. Se conservan `/dashboard` para analíticas de administración y `/provider-dashboard` para enlaces existentes del APK. QA focal: 4 pruebas de la matriz y 13 recorridos Chromium con sesiones de prueba simuladas, los siete roles, anchos 360/768/1440 y cinco temas. Se conservan los controles del servidor; una redirección de UI no concede permisos.
 
 ## P5 · Rendimiento del perfil — verificado con datos sintéticos
 
