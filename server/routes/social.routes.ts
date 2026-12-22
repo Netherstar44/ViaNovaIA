@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { requireAuth, optionalAuth, stripHtmlTags } from "../security.js";
 import { databaseTimestampToIso } from "../time.js";
+import { readSocialProfile, socialProfileResponse } from "../social-profile.js";
 import { neon } from "@neondatabase/serverless";
 
 function getSql() {
@@ -533,58 +534,11 @@ router.get("/users/:username/profile", optionalAuth, async (req: any, res) => {
     const username = cleanText(req.params.username, 80);
     const viewer = cleanText(req.user?.username, 80);
 
-    const [profile] = await sql`
-      SELECT
-        username,
-        name,
-        avatar_url AS "avatarUrl",
-        banner_url AS "bannerUrl",
-        bio,
-        role,
-        created_at AS "createdAt",
-        contact_email AS "contactEmail",
-        contact_phone AS "contactPhone",
-        contact_website AS "contactWebsite",
-        contact_visibility AS "contactVisibility"
-      FROM users WHERE username = ${username} AND deleted_at IS NULL LIMIT 1
-    `;
+    const profile = await readSocialProfile(sql, username, viewer);
     if (!profile) return res.status(404).json({ message: "Usuario no encontrado" });
 
-    const uid = await userIdFor(sql, username);
-    const viewerId = await userIdFor(sql, viewer);
-    const [postsCount] = await sql`SELECT COUNT(*)::int AS c FROM social_posts WHERE username = ${username}`;
-    const [followers] = await sql`SELECT COUNT(*)::int AS c FROM social_followers WHERE following_id = ${uid}`;
-    const [following] = await sql`SELECT COUNT(*)::int AS c FROM social_followers WHERE follower_id = ${uid}`;
-    const state = await relationshipState(sql, viewerId, uid);
-
-    const isOwner = Boolean(viewer && viewer === username);
-    const visibility = String(profile.contactVisibility || "private").toLowerCase();
-    const canViewContact =
-      !state.isBlocked &&
-      !state.isBlockedBy &&
-      (isOwner || visibility === "public" || (visibility === "followers" && state.isFollowing));
-    const contact = canViewContact
-      ? {
-          email: profile.contactEmail || null,
-          phone: profile.contactPhone || null,
-          website: profile.contactWebsite || null,
-        }
-      : null;
-    const hasContact = Boolean(contact && (contact.email || contact.phone || contact.website));
-    const { contactEmail: _contactEmail, contactPhone: _contactPhone, contactWebsite: _contactWebsite, ...publicProfile } = profile;
-
-    res.json({
-      profile: {
-        ...publicProfile,
-        createdAt: databaseTimestampToIso(profile.createdAt),
-        contactVisibility: visibility,
-        contact: hasContact ? contact : null,
-        postsCount: Number(postsCount?.c || 0),
-        followers: Number(followers?.c || 0),
-        following: Number(following?.c || 0),
-        ...state,
-      },
-    });
+    res.set("Cache-Control", "private, no-store");
+    res.json({ profile: socialProfileResponse(profile, viewer) });
   } catch (err: any) {
     console.error("[social] GET /users/:username/profile error:", err.message);
     res.status(500).json({ message: "No se pudo cargar el perfil" });
