@@ -528,19 +528,21 @@ router.post("/report", requireAuth, async (req: any, res) => {
 
 // GET /api/social/users/:username/profile
 router.get("/users/:username/profile", optionalAuth, async (req: any, res) => {
+  res.set("Cache-Control", "private, no-store");
   try {
     const sql = getSql();
     await ensureSocialSchema(sql);
     const username = cleanText(req.params.username, 80);
     const viewer = cleanText(req.user?.username, 80);
 
+    const started = performance.now();
     const profile = await readSocialProfile(sql, username, viewer);
+    res.set("Server-Timing", `profile-read;dur=${(performance.now() - started).toFixed(1)}`);
     if (!profile) return res.status(404).json({ message: "Usuario no encontrado" });
 
-    res.set("Cache-Control", "private, no-store");
     res.json({ profile: socialProfileResponse(profile, viewer) });
-  } catch (err: any) {
-    console.error("[social] GET /users/:username/profile error:", err.message);
+  } catch {
+    console.error("[social] No se pudo leer el perfil");
     res.status(500).json({ message: "No se pudo cargar el perfil" });
   }
 });

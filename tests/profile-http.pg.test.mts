@@ -34,12 +34,15 @@ try {
  databaseQueries=0;
  const anon=await fetch(base+'hotel-fixture/profile');
  assert.equal(anon.status,200);
+ assert.match(anon.headers.get('Server-Timing') ?? '', /^profile-read;dur=\d+(\.\d+)?$/);
  assert.equal(anon.headers.get('Cache-Control'),'private, no-store');
  assert.equal((await anon.json()).profile.contact,null);
  const follower=await fetch(base+'hotel-fixture/profile',{headers:{'X-Fixture-Viewer':'fixture'}});
  assert.equal(follower.status,200);
  assert.equal((await follower.json()).profile.contact.email,'contact@example.test');
- assert.equal((await fetch(base+'missing/profile')).status,404);
+ const missing=await fetch(base+'missing/profile');
+ assert.equal(missing.status,404);
+ assert.equal(missing.headers.get('Cache-Control'),'private, no-store');
  assert.equal(databaseQueries,3);
  console.log('HTTP fixture: 200 anonymous, private/no-store, 200 fixture follower, 404 missing; exactly one Neon request per warmed profile.');
 } finally {server.closeAllConnections(); await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));await db.close();}
