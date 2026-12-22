@@ -155,7 +155,7 @@ test("sin coincidencia exacta de transacción, importe, referencia, moneda y amb
   assert.notEqual((await create("trip-0003", "nueva-3")).id, intent.id);
 });
 
-test("un abono posterior a sustitución no afecta el nuevo pago y no se reutiliza la transacción", async () => {
+test("un abono tras la sustitución suspende el checkout sin acreditar el recibo nuevo", async () => {
   const stale = await create("trip-0004");
   await db.query("UPDATE payment_intents SET expires_at=now()-interval '1 minute' WHERE id=$1", [stale.id]);
   assert.equal((await create("trip-0004")).status, "expired");
@@ -165,10 +165,31 @@ test("un abono posterior a sustitución no afecta el nuevo pago y no se reutiliz
   const notification = { ...sampleTx, reference: stale.reference, id: "tx-4" };
   await webhook(notification);
   assert.equal((await snapshot(stale.id)).status, "requires_review");
-  assert.equal((await snapshot(active.id)).payment_status, "pending");
+  assert.equal((await snapshot(active.id)).payment_status, "requires_review");
+  assert.equal((await snapshot(active.id)).current_id, active.id);
+  assert.equal((await getPaymentIntent(active.id, owner)).checkoutUrl, null);
+  assert.equal((await getPaymentIntent(active.id, owner)).status, "requires_review");
+  await assert.rejects(create("trip-0004", "nueva-4"), { status: 409 });
+  await assert.rejects(create("trip-0004", "tercera-4"), { status: 409 });
   const reused = await webhook({ ...notification, reference: active.reference });
   assert.deepEqual(reused.body, { received: true, ignored: "duplicate_transaction" });
   assert.equal((await snapshot(active.id)).status, "pending");
+  // El enlace ya abierto en el navegador externo puede terminar igualmente.
+  await webhook({ ...notification, reference: active.reference, id: "tx-4b" });
+  assert.equal((await snapshot(active.id)).status, "requires_review");
+  assert.equal((await snapshot(active.id)).payment_status, "requires_review");
+  assert.equal((await snapshot(active.id)).tx, "tx-4b");
+});
+
+test("la revisión de un recibo sustituido no congela intenciones de otro ambiente", async () => {
+  const stale = await create("trip-00017");
+  await db.query("UPDATE payment_intents SET expires_at = now()-interval '1 minute' WHERE id=$1", [stale.id]);
+  const active = await create("trip-00017", "nueva-17");
+  // Se cambia exclusivamente el indicador del fixture local, sin configurar otra pasarela.
+  await db.query("UPDATE payment_intents SET sandbox=false WHERE id=$1", [active.id]);
+  await webhook({ ...sampleTx, reference: stale.reference, id: "tx-17" });
+  assert.equal((await snapshot(stale.id)).status, "requires_review");
+  assert.equal((await snapshot(active.id)).payment_status, "pending");
 });
 
 test("una ruta modificada o credenciales rotadas invalidan un enlace anterior", async () => {

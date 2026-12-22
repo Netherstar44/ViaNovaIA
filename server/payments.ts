@@ -209,7 +209,11 @@ const selectIntent = drizzleSql`
     WHERE t.id = p.trip_id AND t.user_id = p.user_id AND t.username = p.username
       AND t.payment_intent_id = p.id AND t.status = 'routed' AND t.payment_status = 'pending'
       AND t.total_estimate * 100 = p.amount_cents AND t.currency = p.currency
-  ) AS can_checkout
+  ) AS can_checkout, EXISTS (
+    SELECT 1 FROM trips t
+    WHERE t.id = p.trip_id AND t.user_id = p.user_id AND t.username = p.username
+      AND t.payment_intent_id = p.id AND t.payment_status = 'requires_review'
+  ) AS on_hold
   FROM payment_intents p
 `;
 
@@ -224,7 +228,7 @@ function mapIntent(row: any): PaymentIntentDto {
     amount: amountInCents / 100,
     amountInCents,
     currency: String(row.currency || "COP"),
-    status: expired ? "expired" : row.status,
+    status: row.on_hold && open ? "requires_review" : expired ? "expired" : row.status,
     method: row.method,
     provider: row.provider === "cash" ? "cash" : "wompi",
     description: String(row.description || ""),
@@ -284,6 +288,9 @@ export async function createPaymentIntent(input: CreatePaymentIntentInput): Prom
     if (!prior) return null;
     if (prior.trip_id !== input.tripId || prior.method !== input.method || prior.sandbox !== sandbox) {
       throw conflict("La clave o el pago pendiente corresponden a otra solicitud");
+    }
+    if (prior.on_hold && ["pending", "checkout_opened"].includes(prior.status)) {
+      throw conflict("Hay una conciliación pendiente de revisión para esta ruta.");
     }
     const dto = mapIntent(prior);
     if (["pending", "checkout_opened"].includes(dto.status) &&
@@ -456,14 +463,24 @@ export async function settleIntent(tx: CanonicalTransaction, sandbox: boolean): 
           AND (p.status IN ('pending', 'checkout_opened', 'expired') OR (
             ${voided}::boolean AND p.status IN ('paid', 'sandbox_paid') AND p.metadata->>'wompiTransactionId' = ${tx.id}
           ))
-        RETURNING p.id, p.trip_id, p.status, p.user_id, p.username, p.paid_at
+        RETURNING p.id, p.trip_id, p.status, p.user_id, p.username, p.paid_at, p.sandbox
       ), synced AS (
         UPDATE trips t SET payment_status = r.status,
           paid_at = CASE WHEN r.status = 'paid' THEN r.paid_at ELSE NULL END,
           updated_at = now()
         FROM receipt r
-        WHERE t.id = r.trip_id AND t.payment_intent_id = r.id
-          AND t.username = r.username AND t.user_id = r.user_id
+        WHERE t.id = r.trip_id AND t.username = r.username AND t.user_id = r.user_id
+          AND (t.payment_intent_id = r.id OR (
+            -- Una aprobación tardía congela la ruta sin atribuirla al recibo nuevo.
+            -- No afectar un pago de otro ambiente ni sobrescribir un pago final.
+            ${paid}::boolean AND r.status = 'requires_review' AND t.payment_status IN ('pending', 'expired')
+            AND EXISTS (
+              SELECT 1 FROM payment_intents active
+              WHERE active.id = t.payment_intent_id AND active.trip_id = t.id
+                AND active.user_id = r.user_id AND active.username = r.username
+                AND active.sandbox = r.sandbox
+            )
+          ))
           AND (t.payment_status IN ('pending', 'expired') OR
             (r.status = 'requires_review' AND t.payment_status IN ('paid', 'sandbox_paid')))
         RETURNING t.id
