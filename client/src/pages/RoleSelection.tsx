@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { useLocation } from "wouter";
-import { useAuth, UserRole } from "@/lib/auth";
+import React, { useState } from "react";
+import { useAuth, type UserRole } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { User, Building2, Utensils, TentTree, Car, ArrowRight, Loader2, Languages } from "lucide-react";
 import { motion } from "framer-motion";
@@ -15,22 +14,21 @@ const ROLES: { value: UserRole; label: string; icon: React.ReactNode; desc: stri
 ];
 
 export default function RoleSelection() {
-  const { user, changeRole } = useAuth();
-  const [_, setLocation] = useLocation();
+  const changeRole = useAuth((state) => state.changeRole);
   const [selected, setSelected] = useState<UserRole>("traveler");
   const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (!user) setLocation("/login");
-  }, [user, setLocation]);
-
-  if (!user) return null;
+  const [error, setError] = useState("");
 
   const handleConfirm = async () => {
     setSubmitting(true);
-    await changeRole(selected);
-    setSubmitting(false);
-    setLocation("/dashboard");
+    setError("");
+    try {
+      const result = await changeRole(selected);
+      // El guard cambia al panel correspondiente cuando se actualiza la sesión.
+      if (!result.ok) setError(result.message || "No se pudo guardar tu elección.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -56,6 +54,9 @@ export default function RoleSelection() {
           {ROLES.map((role) => (
             <button
               key={role.value}
+              type="button"
+              aria-pressed={selected === role.value}
+              disabled={submitting}
               onClick={() => setSelected(role.value)}
               className={`w-full text-left p-4 rounded-xl border transition-all flex items-center gap-4 ${
                 selected === role.value
@@ -83,6 +84,7 @@ export default function RoleSelection() {
           ))}
         </div>
 
+        {error && <p role="alert" className="mb-3 text-sm text-destructive">{error}</p>}
         <Button
           onClick={handleConfirm}
           disabled={submitting}

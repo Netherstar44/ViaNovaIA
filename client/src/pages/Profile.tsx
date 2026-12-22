@@ -1,11 +1,13 @@
 import { apiBase } from "@/lib/queryClient";
 import { authHeaders } from "@/lib/secureStorage";
 import { useAuth } from "@/lib/auth";
+import { useOwnProfilePath } from "@/lib/public-profile";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
 import {
   ArrowLeft,
   Camera,
+  Copy,
   Check,
   Eye,
   EyeOff,
@@ -94,6 +96,9 @@ function toForm(user: any): ProfileForm {
 export default function Profile() {
   const { user, loading: authLoading, refreshUser } = useAuth();
   const [, setLocation] = useLocation();
+  const publicPath = useOwnProfilePath();
+  const previewPath = publicPath || "/profile/preview";
+  const [copyMessage, setCopyMessage] = useState("");
   const [form, setForm] = useState<ProfileForm>(EMPTY_FORM);
   const [initialForm, setInitialForm] = useState<ProfileForm>(EMPTY_FORM);
   const [loading, setLoading] = useState(true);
@@ -156,6 +161,17 @@ export default function Profile() {
       </div>
     ) : null;
   }
+
+  const copyProfileLink = async () => {
+    if (!publicPath) return;
+    try {
+      const url = new URL(publicPath, apiBase || window.location.origin);
+      await navigator.clipboard.writeText(url.href);
+      setCopyMessage("Enlace copiado.");
+    } catch {
+      setCopyMessage("Abre el perfil público y copia el enlace desde la barra de direcciones.");
+    }
+  };
 
   const update = <K extends keyof ProfileForm>(field: K, value: ProfileForm[K]) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -283,11 +299,19 @@ export default function Profile() {
               Personaliza cómo te ven los demás en VIANova.
             </p>
           </div>
-          <Link href={`/u/${encodeURIComponent(user.username)}`}>
-            <Button variant="outline" className="rounded-xl">
-              <Eye className="mr-2 h-4 w-4" /> Ver perfil público
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" className="rounded-xl">
+              <Link href={previewPath}>
+                <Eye aria-hidden="true" /> {publicPath ? "Ver perfil público" : "Vista previa de mi perfil"}
+              </Link>
             </Button>
-          </Link>
+            {publicPath && (
+              <Button type="button" className="rounded-xl" onClick={copyProfileLink}>
+                <Copy aria-hidden="true" /> Copiar enlace
+              </Button>
+            )}
+            {copyMessage && <p role="status" className="w-full text-sm">{copyMessage}</p>}
+          </div>
         </div>
 
         {message && (
@@ -569,11 +593,9 @@ export default function Profile() {
                 </section>
 
                 <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/40 pt-5">
-                  <Link href={`/u/${encodeURIComponent(user.username)}`}>
-                    <Button type="button" variant="ghost" className="rounded-xl">
-                      Cancelar
-                    </Button>
-                  </Link>
+                  <Button asChild variant="ghost" className="rounded-xl">
+                    <Link href={previewPath}>Cancelar</Link>
+                  </Button>
                   <Button type="submit" disabled={saving} className="rounded-xl bg-primary font-semibold text-primary-foreground hover:bg-primary/90">
                     {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                     Guardar cambios

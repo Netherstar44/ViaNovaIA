@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/neon-http";
 import { neon } from "@neondatabase/serverless";
-import { eq, desc, and, inArray, sql as drizzleSql } from "drizzle-orm";
+import { eq, desc, and, inArray, getTableColumns, isNull, sql as drizzleSql } from "drizzle-orm";
 import {
   users,
   messages,
@@ -59,7 +59,7 @@ export interface IStorage {
   getService(id: string): Promise<Service | undefined>;
   updateService(id: string, data: Partial<InsertService>): Promise<Service>;
   deleteService(id: string, providerUsername?: string): Promise<void>;
-  listServicesByCategory(category: string): Promise<Service[]>;
+  listServicesByCategory(category: string, withHandle?: boolean): Promise<(Service & { providerHandle?: string | null })[]>;
   listProviderServices(providerUsername: string): Promise<Service[]>;
   listServicesByCity(city: string): Promise<Service[]>;
   insertComment(cmt: InsertComment): Promise<Comment>;
@@ -163,9 +163,14 @@ export class DbStorage implements IStorage {
     }
   }
 
-  async listServicesByCategory(category: string): Promise<Service[]> {
+  async listServicesByCategory(category: string, withHandle = false): Promise<(Service & { providerHandle?: string | null })[]> {
     const db = getDb();
-    return await db.select().from(services).where(eq(services.category, category as any));
+    const match = eq(services.category, category as any);
+    if (!withHandle) return db.select().from(services).where(match);
+    return db.select({
+      ...getTableColumns(services),
+      providerHandle: drizzleSql<string | null>`users.public_handle`,
+    }).from(services).leftJoin(users, and(eq(services.providerUsername, users.username), isNull(users.deletedAt))).where(match);
   }
 
   async listProviderServices(providerUsername: string): Promise<Service[]> {

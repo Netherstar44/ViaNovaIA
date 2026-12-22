@@ -1,7 +1,8 @@
 import { apiBase } from "@/lib/queryClient";
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { useLocation } from "wouter";
+import { Link } from "wouter";
 import { useAuth } from "@/lib/auth";
+import { managesProducts, managesServices, roleHome } from "@/lib/role-home";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -143,7 +144,6 @@ export default function MyProducts() {
   const currentUsername = useRef(username);
   currentUsername.current = username;
   const servicesRequest = useRef<AbortController | null>(null);
-  const [_, setLocation] = useLocation();
   const [serviceResult, setServiceResult] = useState<{ owner: string; services: Service[] } | null>(null);
   const services = serviceResult && serviceResult.owner === username ? serviceResult.services : [];
   const [loading, setLoading] = useState(true);
@@ -227,12 +227,6 @@ export default function MyProducts() {
   }, [isRestaurant]);
 
   useEffect(() => {
-    if (!user || user.role === "traveler") {
-      setLocation("/settings");
-    }
-  }, [user, setLocation]);
-
-  useEffect(() => {
     setLoadError(null);
     resetForm();
     setDeleteConfirm(null);
@@ -245,7 +239,7 @@ export default function MyProducts() {
     return () => controller.abort();
   }, [fetchHotels]);
 
-  if (!user || user.role === "traveler") {
+  if (!user || !managesServices(user.role)) {
     return null;
   }
 
@@ -474,9 +468,12 @@ export default function MyProducts() {
     <div className="min-h-screen bg-background text-foreground">
       <Navbar />
       <div className="container max-w-4xl py-12 px-4">
-        <button onClick={() => setLocation("/")} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-8">
-          <ArrowLeft className="h-4 w-4" /> Volver al inicio
-        </button>
+        <div className="mb-8 flex flex-wrap items-center gap-5">
+          <Link href={roleHome(user.role)} className="flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground">
+            <ArrowLeft className="h-4 w-4" /> Volver al panel
+          </Link>
+          {managesProducts(user.role) && <Link href="/products" className="text-sm text-primary-ink hover:underline">Mis productos</Link>}
+        </div>
 
         <div className="flex items-center justify-between mb-10">
           <div>

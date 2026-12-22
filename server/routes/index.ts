@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import { storage, getDb } from "../storage.js";
+import { accountForDeletion, deleteAccount } from "../account-deletion.js";
 import { databaseTimestampToIso } from "../time.js";
 import { attachCatalogMedia } from "../catalog-media.js";
 import { normalizeCatalogMedia } from "../../shared/catalog-media.js";
@@ -11,6 +12,7 @@ import { beginTwoFactorChallenge } from "../two-factor.js";
 import { getRideById } from "../taxi.storage.js";
 import { bookingsRouter } from "./bookings.routes.js";
 import { socialRouter } from "./social.routes.js";
+import { createPublicProfilesRouter } from "./public-profiles.routes.js";
 import { tripsRouter } from "./trips.routes.js";
 import { paymentsRouter } from "./payments.routes.js";
 import { ensurePaymentSchema } from "../payments.js";
@@ -76,6 +78,7 @@ import {
   type AuthUser,
 } from "../security.js";
 import { verifyGoogleIdToken, assertVerifiedGoogleProfile } from "../google-auth.js";
+import { availableGoogleUsername, publicDisplayName, publicProvider, registrationUsername } from "../account-names.js";
 import { validateUpload } from "../upload-validation.js";
 import { logSecurityEvent } from "../observability.js";
 import {
@@ -327,6 +330,7 @@ export async function registerRoutes(app: Express): Promise<Express> {
 
   app.use("/api/bookings", bookingsRouter);
   app.use("/api/social", socialRouter);
+  app.use("/api/public", createPublicProfilesRouter());
   app.use("/api/trips", tripsRouter);
   app.use("/api/payments", paymentsRouter);
   app.use("/api/payment-methods", async (_req, _res, next) => {
@@ -340,6 +344,12 @@ export async function registerRoutes(app: Express): Promise<Express> {
 
   // Health
   app.get("/api/health", (_req, res) => {
+    const revision = [
+      process.env.VERCEL_GIT_COMMIT_SHA,
+      process.env.WORKERS_CI_COMMIT_SHA,
+    ].find((value): value is string => typeof value === "string" && /^[a-f0-9]{40}$/.test(value));
+    res.set("Cache-Control", "no-store");
+    if (revision) res.set("X-ViaNova-Revision", revision);
     res.json({ ok: true });
   });
 
@@ -463,17 +473,17 @@ export async function registerRoutes(app: Express): Promise<Express> {
       ) {
         return res.status(400).json({ message: "Datos de registro no válidos" });
       }
-      const username = sanitizeSingleLine(body.username, 40);
       const email = normalizeEmail(body.email);
       const password = body.password;
-      const name = sanitizeSingleLine(body.name, 120) || username;
 
-      if (!username || !email || !password) {
+      if (!body.username.trim() || !email || !password) {
         return res.status(400).json({ message: "username, email y password son obligatorios" });
       }
-      if (!isValidUsername(username)) {
-        return res.status(400).json({ message: "El usuario debe tener entre 3 y 40 caracteres (letras, números, punto, guion o guion bajo)" });
+      const username = registrationUsername(body.username);
+      if (!username) {
+        return res.status(400).json({ message: "El usuario debe tener entre 3 y 40 caracteres (letras, números, punto, guion o guion bajo); el correo va en otro campo" });
       }
+      const name = publicDisplayName(body.name, username);
       if (!isValidEmail(email)) {
         return res.status(400).json({ message: "El correo electrónico no es válido" });
       }
@@ -792,7 +802,8 @@ export async function registerRoutes(app: Express): Promise<Express> {
   app.delete("/api/user/account", requireAuth, async (req: any, res, next) => {
     try {
       const { password, confirm } = req.body || {};
-      const user = await storage.getUserByUsername(req.user.username);
+      const db = getDb();
+      const user = await accountForDeletion(db, req.user);
       if (!user) return res.status(404).json({ message: "Usuario no encontrado" });
 
       const isLocal = /^\$2[aby]\$/.test(String(user.password || ""));
@@ -803,37 +814,18 @@ export async function registerRoutes(app: Express): Promise<Express> {
         return res.status(400).json({ message: "Escribe ELIMINAR para confirmar la eliminación de una cuenta de Google" });
       }
 
-      const db = getDb();
-      const username = user.username;
-      const safe = async (query: any) => {
-        try { await query; } catch { /* table may not exist yet */ }
-      };
-
-      await safe(db.execute(drizzleSql`DELETE FROM social_messages WHERE sender_username = ${username} OR recipient_username = ${username}`));
-      await safe(db.execute(drizzleSql`DELETE FROM social_likes WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM social_comments WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM social_posts WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM social_followers WHERE follower_id = ${user.id} OR following_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM social_blocks WHERE blocker_id = ${user.id} OR blocked_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM social_reports WHERE reporter_id = ${user.id} OR reported_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM notifications WHERE provider_username = ${username} OR traveler_username = ${username}`));
-      await safe(db.execute(drizzleSql`DELETE FROM reviews WHERE author_username = ${username} OR target_username = ${username}`));
-      await safe(db.execute(drizzleSql`DELETE FROM payment_methods WHERE username = ${username}`));
-      await safe(db.execute(drizzleSql`DELETE FROM password_reset_tokens WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM user_roles WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM chat_messages WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE user_id = ${user.id})`));
-      await safe(db.execute(drizzleSql`DELETE FROM conversations WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`DELETE FROM media WHERE user_id = ${user.id}`));
-      await safe(db.execute(drizzleSql`UPDATE rides SET traveler_username = 'Cuenta eliminada' WHERE traveler_username = ${username}`));
-      await safe(db.execute(drizzleSql`UPDATE rides SET taxi_username = 'Cuenta eliminada' WHERE taxi_username = ${username}`));
-      await db.execute(drizzleSql`DELETE FROM users WHERE id = ${user.id}`);
+      const start = performance.now();
+      if (!(await deleteAccount(db, user))) {
+        return res.status(409).json({ message: "La cuenta cambió. Vuelve a confirmar la eliminación." });
+      }
+      res.setHeader("Server-Timing", `account-cleanup;dur=${(performance.now() - start).toFixed(1)}`);
       try { await revokeTokenFromRequest(req); } catch { /* la cuenta ya no existe */ }
 
       res.clearCookie("token", clearCookieOptions());
       res.json({ message: "Cuenta eliminada correctamente" });
-    } catch (err) {
-      next(err);
+    } catch {
+      // Un error de Drizzle puede incluir parámetros privados de la consulta.
+      next(new Error("No se pudo eliminar la cuenta"));
     }
   });
 
@@ -854,7 +846,6 @@ export async function registerRoutes(app: Express): Promise<Express> {
       }
 
       const email = normalizeEmail(googleUser.email);
-      const name = sanitizeSingleLine(googleUser.name || googleUser.given_name || email.split("@")[0], 120);
       if (!isValidEmail(email)) {
         return res.status(400).json({ message: "No se pudo obtener el email de Google" });
       }
@@ -863,11 +854,7 @@ export async function registerRoutes(app: Express): Promise<Express> {
       if (user?.deletedAt) return res.status(403).json({ message: "Esta cuenta fue eliminada" });
 
       if (!user) {
-        let username = "";
-        for (let attempt = 0; attempt < 5 && !username; attempt++) {
-          const candidate = sanitizeSingleLine(`${email.split("@")[0]}_${crypto.randomBytes(3).toString("hex")}`, 40);
-          if (isValidUsername(candidate) && !(await storage.getUserByUsername(candidate))) username = candidate;
-        }
+        const username = await availableGoogleUsername(candidate => storage.getUserByUsername(candidate));
         if (!username) return res.status(503).json({ message: "No se pudo crear la cuenta. Intenta de nuevo." });
 
         const randomPassword = crypto.randomBytes(32).toString("hex");
@@ -875,7 +862,7 @@ export async function registerRoutes(app: Express): Promise<Express> {
         user = await storage.createUser({
           username,
           password: hashedPassword,
-          name,
+          name: publicDisplayName(googleUser.name || googleUser.given_name, username),
           email,
           role: "traveler",
           authProvider: "google",
@@ -1108,17 +1095,13 @@ export async function registerRoutes(app: Express): Promise<Express> {
       let user = await storage.getUserByEmail(email);
       if (user?.deletedAt) return res.status(403).json({ message: "Esta cuenta fue eliminada" });
       if (!user) {
-        let username = "";
-        for (let attempt = 0; attempt < 5 && !username; attempt++) {
-          const candidate = `user_${crypto.randomBytes(4).toString("hex")}`;
-          if (!(await storage.getUserByUsername(candidate))) username = candidate;
-        }
+        const username = await availableGoogleUsername(candidate => storage.getUserByUsername(candidate));
         if (!username) return res.status(503).json({ message: "No se pudo crear la cuenta" });
         const hashed = await hashPassword(`google_oauth_${crypto.randomUUID()}`);
         user = await storage.createUser({
           username,
           password: hashed,
-          name: sanitizeSingleLine(verifiedName || email, 120),
+          name: publicDisplayName(verifiedName, username),
           email,
           role: "traveler",
           authProvider: "google",
@@ -1224,10 +1207,15 @@ export async function registerRoutes(app: Express): Promise<Express> {
       if (![...PROVIDER_ROLES, "transport"].includes(category as any)) {
         return res.status(400).json({ message: "Categoría inválida" });
       }
-      const list = await attachCatalogMedia(await storage.listServicesByCategory(category), "service");
-      const services = await Promise.all(list.map(async service => ({ ...service,
-        responsibleVerified: await identities.public(service.providerUsername).then(identity => identity.verified).catch(() => false),
-      })));
+      const withHandle = process.env.PUBLIC_PROFILE_HANDLES_ENABLED === "true";
+      const list = await attachCatalogMedia(await storage.listServicesByCategory(category, withHandle), "service");
+      const services = await Promise.all(list.map(async service => {
+        const provider = publicProvider(service.providerUsername, null, service.providerHandle, withHandle);
+        return {
+          ...service, providerUsername: provider.legacy, providerHandle: provider.handle,
+          responsibleVerified: await identities.public(service.providerUsername).then(identity => identity.verified).catch(() => false),
+        };
+      }));
       res.json({ services });
     } catch (err) {
       next(err);
@@ -2419,8 +2407,10 @@ ${analyticsContext}`;
       const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 50) : 12;
       const offset = Number.isFinite(parsedOffset) ? Math.min(Math.max(parsedOffset, 0), 100_000) : 0;
 
+      const withHandle = process.env.PUBLIC_PROFILE_HANDLES_ENABLED === "true";
+      const providerHandle = withHandle ? drizzleSql`CASE WHEN u.deleted_at IS NULL THEN u.public_handle END` : drizzleSql`NULL`;
       const rows = await db.execute(drizzleSql`
-        SELECT p.id, p.provider_username, p.role_category, p.name, p.description,
+        SELECT ${providerHandle} AS provider_handle, p.id, p.provider_username, p.role_category, p.name, p.description,
                p.price, p.currency, p.stock, p.cover_image, p.is_active,
                p.created_at, p.updated_at,
                u.avatar_url, u.name AS provider_name
@@ -2432,11 +2422,14 @@ ${analyticsContext}`;
         LIMIT ${limit} OFFSET ${offset}
       `);
       const rawProducts = (rows as any).rows ?? (rows as any) ?? [];
-      const products = await attachCatalogMedia(rawProducts.map((product: any) => ({
-        ...product,
-        created_at: databaseTimestampToIso(product.created_at),
-        updated_at: databaseTimestampToIso(product.updated_at),
-      })), "product");
+      const products = await attachCatalogMedia(rawProducts.map((product: any) => {
+        const provider = publicProvider(product.provider_username, product.provider_name, product.provider_handle, withHandle);
+        return {
+          ...product, provider_username: provider.legacy, provider_handle: provider.handle, provider_name: provider.name,
+          created_at: databaseTimestampToIso(product.created_at),
+          updated_at: databaseTimestampToIso(product.updated_at),
+        };
+      }), "product");
 
       const countRow = await db.execute(drizzleSql`
         SELECT COUNT(*) as total FROM products

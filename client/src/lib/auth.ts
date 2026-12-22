@@ -447,9 +447,14 @@ export const useAuth = create<AuthState>((set, get) => {
       try {
         const res = await fetch(`${apiBase}/api/users/${user.username}/roles`);
         const data = await res.json();
+        const current = get().user;
+        // A slow list response must not restore a role/account that has since changed.
+        if (!current || current.username !== user.username || current.role !== user.role) {
+          return current?.roles ?? (current ? [current.role] : []);
+        }
         const roleNames: UserRole[] = (data.roles || []).map((r: any) => r.role);
-        if (roleNames.length === 0) roleNames.push(user.role);
-        const updated = { ...user, roles: roleNames };
+        if (roleNames.length === 0) roleNames.push(current.role);
+        const updated = { ...current, roles: roleNames };
         localStorage.setItem('user', JSON.stringify(updated));
         set({ user: updated });
         return roleNames;

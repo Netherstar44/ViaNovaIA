@@ -1,3 +1,4 @@
+import { catalogLogin } from "./account-names.js";
 import { sql as drizzleSql } from "drizzle-orm";
 import { getDb, storage } from "./storage.js";
 import { databaseTimestampToIso } from "./time.js";
@@ -215,9 +216,10 @@ function pick<T>(items: T[], index: number): T {
 
 function stopMessage(stop: Omit<TripStop, "id" | "tripId" | "chatMessageId" | "message">): string {
   const price = Number(stop.price || 0).toLocaleString("es-CO");
+  const provider = catalogLogin(stop.providerUsername);
   const lines = [
     `📍 Día ${stop.dayNumber} · ${stop.startTime} — ${stop.name}`,
-    `${catalogCategoryLabel(stop.category)} · $${price} ${stop.currency} · @${stop.providerUsername}`,
+    `${catalogCategoryLabel(stop.category)} · $${price} ${stop.currency}${provider ? " · @" + provider : ""}`,
   ];
   if (stop.description) lines.push(stop.description.replace(/\s+/g, " ").slice(0, 220));
   if (stop.duration) lines.push(`Duración: ${stop.duration}`);
@@ -304,7 +306,7 @@ export async function generateTripPlan(input: GenerateTripInput): Promise<TripPl
         hotel,
         day,
         "09:00",
-        `Check-in y bienvenida. Guarda la confirmación de ${hotel.providerUsername}.`,
+        "Check-in y bienvenida. Guarda la confirmación del alojamiento.",
       );
     }
 

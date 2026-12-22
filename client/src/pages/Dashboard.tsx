@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import {
@@ -184,10 +184,6 @@ export default function Dashboard() {
       return res.json();
     },
   });
-
-  useEffect(() => {
-    if (!user) setLocation("/login");
-  }, [user, setLocation]);
 
   if (!user) return null;
 
@@ -395,7 +391,9 @@ export default function Dashboard() {
     ? { label: "Ir al marketplace", path: "/explore", icon: ShoppingBag }
     : scope === "admin"
       ? { label: "Panel de administración", path: "/admin", icon: Activity }
-      : { label: "Gestionar productos", path: "/products", icon: Package };
+      : role === "taxi"
+        ? { label: "Panel del taxista", path: "/taxi-dashboard", icon: Activity }
+        : { label: "Gestionar productos", path: "/products", icon: Package };
 
   return (
     <div className="min-h-screen bg-background text-foreground">

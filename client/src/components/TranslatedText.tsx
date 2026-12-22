@@ -13,7 +13,7 @@ export default function TranslatedText({ text }: { text: string }) {
     const lang = i18n.language || 'es';
     
     // Asumimos que el contenido original de la base de datos está en español
-    if (lang === 'es') {
+    if (/^es(?:[-_]|$)/i.test(lang)) {
       setTranslated(text);
       return;
     }

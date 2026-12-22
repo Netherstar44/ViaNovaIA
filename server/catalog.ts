@@ -1,3 +1,4 @@
+import { catalogLogin } from "./account-names.js";
 import { neon } from "@neondatabase/serverless";
 import { sql as drizzleSql } from "drizzle-orm";
 import { getDb } from "./storage.js";
@@ -281,6 +282,7 @@ export function catalogCategoryLabel(category: string): string {
 
 export function formatCatalogItem(item: CatalogItem): string {
   const price = Number(item.price || 0).toLocaleString("es-CO");
+  const provider = catalogLogin(item.providerUsername);
   const rating = item.rating !== null ? ` | ${item.rating}★` : "";
   const duration = item.duration ? ` | ${item.duration}` : "";
   const schedule = item.schedule ? ` | ${item.schedule}` : "";
@@ -288,7 +290,7 @@ export function formatCatalogItem(item: CatalogItem): string {
   const description = item.description
     ? ` — ${item.description.replace(/\s+/g, " ").slice(0, 180)}`
     : "";
-  return `- [${catalogCategoryLabel(item.category)}] **${item.name}** | $${price} ${item.currency}${rating}${duration}${schedule}${city} | @${item.providerUsername}${description}`;
+  return `- [${catalogCategoryLabel(item.category)}] **${item.name}** | $${price} ${item.currency}${rating}${duration}${schedule}${city}${provider ? " | @" + provider : ""}${description}`;
 }
 
 export type CatalogContext = {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { useLocation } from "wouter";
+import { Redirect, useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
+import { signedInHome } from "@/lib/role-home";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -46,29 +47,37 @@ export default function Login() {
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [showNewPass, setShowNewPass] = useState(false);
 
+  // Capture once so the hash can be scrubbed without cancelling the callback.
+  const [callback] = useState(() => new URLSearchParams(window.location.hash.slice(1)));
+  const resetCallback = callback.get("reset_token");
+  const googleCallback = callback.get("google") === "1" && !resetCallback;
+  const [checkingGoogle, setCheckingGoogle] = useState(googleCallback);
+
   // UI state
-  const [viewMode, setViewMode] = useState<ViewMode>("auth");
+  const [viewMode, setViewMode] = useState<ViewMode>(resetCallback ? "forgot" : "auth");
   const [authTab, setAuthTab] = useState("login");
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const { login, loginWithPasskey, loginDirect, register, isAuthenticated, forgotPassword, verifyResetToken, resetPassword, verify2FA, loading } = useAuth();
+  const { login, loginWithPasskey, loginDirect, register, user, isAuthenticated, forgotPassword, verifyResetToken, resetPassword, verify2FA, loading } = useAuth();
   const [_, setLocation] = useLocation();
 
   // Los tokens viajan en el fragmento (#), nunca en la query string. Se borran
   // del historial inmediatamente después de leerlos.
   useEffect(() => {
-    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-    const googleLogin = hash.get("google") === "1";
-    const reset = hash.get("reset_token");
-    if (googleLogin || reset) {
-      window.history.replaceState(null, "", window.location.pathname);
+    let active = true;
+    const controller = new AbortController();
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    if (googleCallback || resetCallback) {
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     }
 
-    if (googleLogin) {
-      fetch(`${apiBase}/api/auth/me`, { credentials: "include" })
+    if (googleCallback) {
+      timeout = setTimeout(() => controller.abort(), 8000);
+      fetch(`${apiBase}/api/auth/me`, { credentials: "include", signal: controller.signal })
         .then((res) => res.json())
         .then((data) => {
+          if (!active) return;
           if (!data?.user) throw new Error("Sesión de Google no disponible");
           loginDirect(
             data.user.username,
@@ -78,18 +87,20 @@ export default function Login() {
             data.user.roleChangedAt,
             data.token,
           );
-          setLocation("/");
         })
-        .catch((err) => {
-          console.error("No se pudo completar el login con Google", err);
-          setMessage({ type: "error", text: "No se pudo completar el login con Google. Intenta de nuevo." });
+        .catch(() => {
+          if (active) setMessage({ type: "error", text: "No se pudo completar el login con Google. Intenta de nuevo." });
+        })
+        .finally(() => {
+          clearTimeout(timeout);
+          if (active) setCheckingGoogle(false);
         });
     }
 
-    if (reset) {
-      setResetToken(reset);
-      setViewMode("forgot");
-      verifyResetToken(reset).then((result) => {
+    if (resetCallback) {
+      setResetToken(resetCallback);
+      verifyResetToken(resetCallback).then((result) => {
+        if (!active) return;
         if (result.ok) {
           setForgotStep("newPassword");
           setMessage({ type: "success", text: "Código verificado. Crea tu nueva contraseña." });
@@ -99,19 +110,19 @@ export default function Login() {
         }
       });
     }
-  }, [loginDirect, setLocation, verifyResetToken]);
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [googleCallback, resetCallback, loginDirect, verifyResetToken]);
 
-  // Redirect from an effect, never during render.
-  useEffect(() => {
-    if (!loading && isAuthenticated) {
-      setLocation("/");
-    }
-  }, [isAuthenticated, loading, setLocation]);
-
-  // Mientras se verifica una sesión ya guardada mostramos el loader; un
-  // visitante sin sesión ve el formulario de inmediato, sin pantalla en blanco.
-  if (loading && isAuthenticated) return <AppLoader variant="route" />;
-
+  // Every sign-in method and registration update the same session. A single
+  // replace avoids double navigation and keeps /login out of Back history.
+  if (checkingGoogle || (loading && isAuthenticated)) return <AppLoader variant="route" />;
+  if (!loading && isAuthenticated && user && viewMode === "auth") {
+    return <Redirect to={signedInHome(user)} replace />;
+  }
 
   const clearMessage = () => setMessage(null);
 
@@ -194,7 +205,6 @@ export default function Login() {
           data.user.roleChangedAt,
           data.token,
         );
-        setLocation("/");
       } catch (err: any) {
         console.error("Google Auth Error:", err);
         setMessage({ type: "error", text: err.message || "Error en Google Auth" });
@@ -212,9 +222,8 @@ export default function Login() {
     setIsSubmitting(true);
     const result = await login(loginUsername, loginPassword);
     setIsSubmitting(false);
-    if (result.ok) {
-      setLocation("/");
-    } else if (result.requires2FA && result.username) {
+    if (result.ok) return;
+    if (result.requires2FA && result.username) {
       setTwoFAUser(result.username);
       setMessage({ type: "success", text: result.message || "Ingresa el código enviado a tu correo." });
     } else {
@@ -227,9 +236,8 @@ export default function Login() {
     setIsSubmitting(true);
     const result = await loginWithPasskey();
     setIsSubmitting(false);
-    if (result.ok) {
-      setLocation("/");
-    } else if (result.requires2FA && result.username) {
+    if (result.ok) return;
+    if (result.requires2FA && result.username) {
       setTwoFAUser(result.username);
       setMessage({ type: "success", text: result.message || "Ingresa el código enviado a tu correo." });
     } else {
@@ -244,11 +252,7 @@ export default function Login() {
     setVerifying2FA(true);
     const result = await verify2FA(twoFAUser, twoFACode.trim());
     setVerifying2FA(false);
-    if (result.ok) {
-      setLocation("/");
-    } else {
-      setMessage({ type: "error", text: result.message || "Código inválido" });
-    }
+    if (!result.ok) setMessage({ type: "error", text: result.message || "Código inválido" });
   };
 
   // ─── Register handler ───
@@ -280,11 +284,7 @@ export default function Login() {
       acceptTerms,
     });
     setIsSubmitting(false);
-    if (result.ok) {
-      setLocation("/");
-    } else {
-      setMessage({ type: "error", text: result.message || "Error al registrarse" });
-    }
+    if (!result.ok) setMessage({ type: "error", text: result.message || "Error al registrarse" });
   };
 
   // ─── Forgot: Step 1 — Send email ───

@@ -62,7 +62,8 @@ export function useSeo() {
     upsertMeta("property", "og:type", seo.ogType);
     upsertMeta("property", "og:title", seo.title);
     upsertMeta("property", "og:description", seo.description);
-    upsertMeta("property", "og:url", seo.canonical);
+    // Un enlace anterior a los alias puede contener el login del titular.
+    upsertMeta("property", "og:url", /^\/u\//i.test(location) ? undefined : seo.canonical);
     upsertMeta("property", "og:image", seo.image);
     upsertMeta("property", "og:image:width", "1200");
     upsertMeta("property", "og:image:height", "630");

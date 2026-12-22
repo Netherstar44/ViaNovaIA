@@ -1,7 +1,8 @@
 import { apiBase } from "@/lib/queryClient";
 import { useState, useEffect, useRef } from "react";
-import { useLocation } from "wouter";
+import { Link } from "wouter";
 import { useAuth } from "@/lib/auth";
+import { managesProducts, servicesPath } from "@/lib/role-home";
 import Navbar from "@/components/Navbar";
 import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
@@ -466,7 +467,6 @@ function ProductCard({ product, username, onEdit, onDelete, onToggle }: {
 export default function ProductManager() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [, setLocation] = useLocation();
   const [tab, setTab] = useState<"products" | "orders">("products");
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -544,12 +544,7 @@ export default function ProductManager() {
     toast({ title: "Estado actualizado", description: data.restocked ? "El stock fue devuelto al inventario." : undefined });
   };
 
-  useEffect(() => {
-    if (!user) setLocation("/login");
-    else if (user.role === "traveler" || user.role === "admin") setLocation("/dashboard");
-  }, [user, setLocation]);
-
-  if (!user || user.role === "traveler" || user.role === "admin") return null;
+  if (!user || !managesProducts(user.role)) return null;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -565,10 +560,13 @@ export default function ProductManager() {
                 Gestiona tu catálogo, precios y órdenes recibidas.
               </p>
             </div>
-            <Button id="new-product-btn" onClick={() => { setEditing(null); setShowForm(true); }}
-              className="bg-primary text-black font-bold rounded-xl gap-2 hover:bg-primary/80">
-              <Plus className="h-4 w-4" /> Nuevo Producto
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button asChild variant="outline"><Link href={servicesPath}>Mis servicios</Link></Button>
+              <Button id="new-product-btn" onClick={() => { setEditing(null); setShowForm(true); }}
+                className="bg-primary text-black font-bold rounded-xl gap-2 hover:bg-primary/80">
+                <Plus className="h-4 w-4" /> Nuevo Producto
+              </Button>
+            </div>
           </div>
 
           {/* Tabs */}

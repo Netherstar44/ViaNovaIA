@@ -1,5 +1,5 @@
 /* VIANova service worker: push notifications + offline app shell. */
-const CACHE_VERSION = "vianova-v6";
+const CACHE_VERSION = "vianova-v7";
 const APP_SHELL = ["/", "/manifest.json", "/brand-icon-192.png", "/brand-icon-512.png", "/brand-icon-maskable-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -16,7 +16,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_VERSION).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("vianova-") && key !== CACHE_VERSION).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
@@ -28,6 +28,9 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   // Nunca cachear APIs, auth ni respuestas con datos privados.
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
+
+  // No guardar en CacheStorage ni el retorno del proveedor ni enlaces de perfil.
+  if (/^\/(payments|u)(\/|$)/i.test(url.pathname)) return;
 
   if (request.mode === "navigate") {
     event.respondWith(

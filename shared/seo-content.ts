@@ -645,6 +645,10 @@ const PRIVATE_ROUTE_META: Record<string, { title: string; description: string }>
     title: "Mi panel | VIANova",
     description: "Resumen de tu actividad, reservas, compras y viajes en VIANova.",
   },
+  "/profile/preview": {
+    title: "Vista previa del perfil | VIANova",
+    description: "Comprueba los datos visibles de tu perfil.",
+  },
   "/payments": {
     title: "Pagos | VIANova",
     description: "Revisa, vincula métodos de pago y completa el pago de tus rutas y servicios en VIANova.",

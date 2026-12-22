@@ -396,12 +396,11 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  */
 export function csrfProtection(req: Request, res: Response, next: NextFunction) {
   if (SAFE_METHODS.has(req.method)) return next();
-  if (
+  // Solo estos callbacks POST se autentican con firma del proveedor.
+  if (req.method === "POST" && (
     req.path === "/api/stripe/webhook" ||
-    req.originalUrl.startsWith("/api/stripe/webhook") ||
-    req.path === "/api/payments/wompi/webhook" ||
-    req.originalUrl.startsWith("/api/payments/wompi/webhook")
-  ) {
+    /^\/api\/payments\/wompi\/webhook(?:\/(?:test|prod))?$/.test(req.path)
+  )) {
     return next();
   }
 

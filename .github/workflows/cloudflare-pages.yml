@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - Despliegue-vercel
+      - chore/cierre-qa-vianova
   pull_request:
     branches:
       - main
@@ -12,17 +13,33 @@ on:
 
 permissions:
   contents: read
-  deployments: write
-  statuses: write
-  pull-requests: write
+  deployments: read
+
+concurrency:
+  group: cloudflare-pages-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   deploy:
+    # Fork PRs must never use publishing credentials. Compare the head SHA, not
+    # GitHub's synthetic merge SHA, because Vercel previews build the head.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     name: Deploy to Cloudflare Pages
+    timeout-minutes: 30
+    env:
+      RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      RELEASE_BRANCH: ${{ github.head_ref || github.ref_name }}
+      EXPECTED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+      QA_WAIT_SECONDS: '120'
+      REPORT_FILE: release-qa/deployments.json
+      BUILD_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - name: Checkout code
+      - name: Checkout exact revision
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -31,28 +48,98 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --include=dev
 
       - name: Typecheck
         run: npm run check
 
+      - name: Regression tests
+        env:
+          JWT_SECRET: ci-only-jwt-secret-0123456789-abcdef
+          SESSION_SECRET: ci-only-session-secret-0123456789-abcd
+          PAYMENT_ENCRYPTION_KEY: ci-only-payment-key-0123456789-abcdef
+        run: npm test
+
+      - name: Validate release gate
+        run: node --test scripts/qa-deployments.test.mjs
+
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Build production bundle
         run: npm run build
 
-      - name: Verify Cloudflare Secret
+      - name: Verify Cloudflare credentials are configured
         id: check-secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ -z "${{ secrets.CLOUDFLARE_API_TOKEN }}" ]; then
-            echo "::warning::El secreto CLOUDFLARE_API_TOKEN no está configurado en GitHub Secrets. Agrégalo en Settings > Secrets and variables > Actions para habilitar el despliegue automático desde GitHub."
-            echo "has_token=false" >> $GITHUB_OUTPUT
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Pages no tiene credenciales disponibles en este job. Paridad sin comprobar."
+            exit 1
           else
-            echo "has_token=true" >> $GITHUB_OUTPUT
+            echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Select Pages environment
+        id: target
+        if: steps.check-secrets.outputs.configured == 'true'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) branch="pr-$PR_NUMBER" ;;
+            *) branch="$RELEASE_BRANCH" ;;
+          esac
+          case "$branch" in
+            main|Despliegue-vercel|chore/cierre-qa-vianova|pr-[0-9]*) ;;
+            *) exit 1 ;;
+          esac
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+      # Only this discovery step uses the GitHub token. The public marker
+      # contains an allowlisted origin for anonymous health checks.
+      - name: Bind preview health to the exact Vercel deployment
+        id: preview
+        if: steps.target.outputs.branch != 'main'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/qa-deployments.mjs --prepare-preview
+
       - name: Publish to Cloudflare Pages
-        if: steps.check-secrets.outputs.has_token == 'true'
+        id: pages
+        if: steps.check-secrets.outputs.configured == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist/public --project-name=vianova --branch=${{ github.head_ref || github.ref_name }} --commit-dirty=true
+          command: pages deploy dist/public --project-name=vianova --branch=${{ steps.target.outputs.branch }} --commit-hash=${{ env.RELEASE_SHA }}
+
+      - name: Check both deployments for the exact revision
+        env:
+          VERCEL_SITE_URL: ${{ steps.target.outputs.branch == 'main' && 'https://via-nova-ia.vercel.app' || steps.preview.outputs.origin }}
+          CLOUDFLARE_SITE_URL: ${{ steps.target.outputs.branch == 'main' && 'https://vianova.pages.dev' || steps.pages.outputs.deployment-url }}
+        run: |
+          test -n "$VERCEL_SITE_URL" && test -n "$CLOUDFLARE_SITE_URL" || exit 1
+          node scripts/qa-deployments.mjs
+
+      - name: Record incomplete deployment
+        if: failure()
+        run: |
+          if [ ! -s "$REPORT_FILE" ]; then
+            mkdir -p release-qa
+            node -e 'const {EXPECTED_REVISION, REPORT_FILE} = process.env; require("node:fs").writeFileSync(REPORT_FILE, JSON.stringify({
+              testedAt: new Date().toISOString(), expectedRevision: EXPECTED_REVISION, sameRevision: false,
+              reason: "No se completó la publicación y comprobación de ambos destinos."
+            }, null, 2) + "\n"))'
+          fi
+
+      - name: Preserve release evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deployment-qa-${{ github.run_id }}
+          path: release-qa/deployments.json
+          if-no-files-found: warn
+          retention-days: 30

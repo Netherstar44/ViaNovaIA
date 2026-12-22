@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import {
   AlertTriangle, CheckCircle2, Clock, CreditCard, ExternalLink,
@@ -9,29 +9,10 @@ import PaymentMethods from "@/components/PaymentMethods";
 import RoutePaymentPanel from "@/components/RoutePaymentPanel";
 import type { TripDto } from "@/components/TripPlannerPanel";
 import { Button } from "@/components/ui/button";
+import { checkoutFor, paymentConfig, paymentReturn, type PaymentConfig, type PaymentIntent } from "@/lib/route-payments";
 import { apiBase } from "@/lib/queryClient";
 import { authHeaders } from "@/lib/secureStorage";
 import { useAuth } from "@/lib/auth";
-
-type PaymentConfig = {
-  provider: string;
-  mode: string;
-  sandbox: boolean;
-  note: string;
-};
-
-type PaymentIntent = {
-  id: string;
-  reference: string;
-  amount: number;
-  currency: string;
-  status: string;
-  method: string;
-  checkoutUrl: string | null;
-  sandbox: boolean;
-  tripId: string | null;
-  createdAt: string | null;
-};
 
 type LoadStatus = "idle" | "loading" | "ready" | "error";
 
@@ -49,6 +30,7 @@ const STATUS_LABEL: Record<string, string> = {
   sandbox_paid: "Sandbox aprobado",
   paid: "Pagado",
   failed: "Rechazado",
+  requires_review: "En revisión",
   expired: "Expirado",
   cancelled: "Cancelado",
 };
@@ -58,6 +40,7 @@ const STATUS_STYLE: Record<string, string> = {
   checkout_opened: "border-blue-500/30 bg-blue-500/10 text-blue-800 dark:text-blue-200",
   sandbox_paid: "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200",
   paid: "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200",
+  requires_review: "border-border bg-secondary text-foreground",
   failed: "border-red-500/30 bg-red-500/10 text-red-800 dark:text-red-200",
   expired: "border-border/40 bg-secondary/20 text-muted-foreground",
   cancelled: "border-border/40 bg-secondary/20 text-muted-foreground",
@@ -92,6 +75,7 @@ export default function Payments() {
   const [reloadKey, setReloadKey] = useState(0);
 
   const isTraveler = user?.role === "traveler";
+  const pendingReturn = useRef<{ user: string; transactionId: string; reference: string } | null>(null);
 
   useEffect(() => {
     // Los viajes y pagos pertenecen a la cuenta activa. Al cambiar de usuario
@@ -105,11 +89,13 @@ export default function Payments() {
     setIntentsStatus("loading");
     setError(null);
 
+    if (pendingReturn.current?.user !== user?.username) pendingReturn.current = null;
     if (!user) {
       setLoading(false);
       return;
     }
 
+    const username = user.username;
     let cancelled = false;
     const controller = new AbortController();
     const { signal } = controller;
@@ -127,6 +113,42 @@ export default function Payments() {
         const headers = await authHeaders();
         if (cancelled) return;
 
+        // El retorno del navegador solo identifica la operación. La confirmación
+        // siempre viene del servidor, incluso al volver antes del webhook.
+        const returnUrl = new URL(window.location.href);
+        const ids = paymentReturn(returnUrl.searchParams);
+        if (returnUrl.searchParams.has("reference") || returnUrl.searchParams.has("id")) {
+          pendingReturn.current = ids ? { ...ids, user: username } : null;
+          for (const key of ["id", "reference", "status"]) returnUrl.searchParams.delete(key);
+          window.history.replaceState(window.history.state, "", returnUrl.pathname + returnUrl.search + returnUrl.hash);
+          if (!ids) failures.push("Retorno incompleto. Consulta el historial antes de volver a pagar.");
+        }
+        if (pendingReturn.current) {
+          const { reference, transactionId } = pendingReturn.current;
+          try {
+            const check = await fetch(`${apiBase}/api/payments/reconcile`, {
+              method: "POST", credentials: "include", signal,
+              headers: { ...headers, "Content-Type": "application/json" },
+              body: JSON.stringify({ reference, transactionId }),
+            });
+            const data = await readJson(check) as { intent?: PaymentIntent } | null;
+            if (cancelled) return;
+            if (check.ok && data?.intent?.reference === reference) {
+              if (["pending", "checkout_opened"].includes(data.intent.status)) {
+                // Recuperar el resultado con la misma referencia y sesión, sin iniciar otro pago.
+                failures.push("Wompi aún no confirma el pago. Vuelve a consultar antes de pagar otra vez.");
+              } else {
+                pendingReturn.current = null;
+              }
+            } else {
+              failures.push("El retorno de Wompi no se pudo verificar. Revisa el historial antes de volver a pagar.");
+            }
+          } catch {
+            if (cancelled) return;
+            failures.push("No se pudo consultar Wompi. El historial solo cambia con un resultado verificado.");
+          }
+        }
+
         const [configResult, intentsResult, tripResult] = await Promise.allSettled([
           fetch(`${apiBase}/api/payments/config`, { headers, credentials: "include", signal }),
           fetch(`${apiBase}/api/payments/intents`, { headers, credentials: "include", signal }),
@@ -137,24 +159,14 @@ export default function Payments() {
 
         if (cancelled) return;
 
-        // Configuración: el contrato mínimo exige `sandbox` booleano. Si no
-        // llega, no podemos afirmar en qué modo está la pasarela.
+        let activeConfig: PaymentConfig | null = null;
         if (configResult.status === "fulfilled") {
           const res = configResult.value;
-          const data = await readJson(res);
+          const data = paymentConfig(await readJson(res));
           if (cancelled) return;
-          const sandbox =
-            data && typeof data === "object"
-              ? (data as { sandbox?: unknown }).sandbox
-              : undefined;
-          if (res.ok && typeof sandbox === "boolean") {
-            const payload = data as Partial<PaymentConfig>;
-            setConfig({
-              provider: typeof payload.provider === "string" ? payload.provider : "",
-              mode: typeof payload.mode === "string" ? payload.mode : "",
-              sandbox,
-              note: typeof payload.note === "string" ? payload.note : "",
-            });
+          if (res.ok && data) {
+            activeConfig = data;
+            setConfig(data);
             setConfigStatus("ready");
           } else {
             setConfigStatus("error");
@@ -177,7 +189,8 @@ export default function Payments() {
               : null;
           if (res.ok && list) {
             setIntents(
-              list.filter((item): item is PaymentIntent => Boolean(item) && typeof item === "object"),
+              list.filter((item): item is PaymentIntent => Boolean(item) && typeof item === "object")
+                .map((item) => ({ ...item, checkoutUrl: checkoutFor(item, activeConfig) })),
             );
             setIntentsStatus("ready");
           } else {
@@ -285,7 +298,7 @@ export default function Payments() {
             </h1>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
               {isTraveler
-                ? "Revisa el itinerario que armó la IA y paga en la pasarela hospedada. VIANova nunca ve tus datos bancarios."
+                ? "Revisa tu itinerario y consulta el historial antes de pagar. Los datos bancarios se ingresan en la pasarela."
                 : "Vincula QR, llave Bre-B, PSE o tarjeta para recibir pagos. Solo guardamos referencias enmascaradas."}
             </p>
           </div>
@@ -310,11 +323,11 @@ export default function Payments() {
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
             )}
             <p>
-              <strong>{config.sandbox ? "Modo sandbox." : "Modo producción."}</strong>{" "}
-              {config.sandbox
-                ? "Los pagos son simulados: no se cobra dinero real. Puedes confirmar el sandbox desde el panel de la ruta."
-                : "Los pagos se procesan en Wompi y se confirman únicamente por webhook firmado."}{" "}
-              {config.note || "Los datos bancarios se capturan solo en la pasarela."}
+              <strong>{config.mode === "unavailable" ? "Pasarela no disponible." : config.sandbox ? "Modo sandbox." : "Modo producción."}</strong>{" "}
+              {config.mode === "unavailable" ? "No se puede abrir un checkout mientras no esté configurado." : config.sandbox
+                ? "No se cobra dinero real. Wompi confirma las transacciones de prueba."
+                : "Los pagos se procesan en Wompi y se confirman en el servidor."}{" "}
+              {config.hostedCheckout && config.note}
             </p>
           </div>
         ) : (
@@ -358,7 +371,7 @@ export default function Payments() {
         {isTraveler && routedTrip && (
           <section className="space-y-2">
             <div className="flex items-center gap-2 text-sm font-bold">
-              <CreditCard className="h-4 w-4 text-primary" /> Ruta lista para pagar
+              <CreditCard className="h-4 w-4 text-primary" /> Estado de la ruta
             </div>
             <RoutePaymentPanel trip={routedTrip} />
           </section>
@@ -370,12 +383,12 @@ export default function Payments() {
               <Clock className="h-4 w-4 text-muted-foreground" /> Sin ruta pendiente de pago
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Pídele a la IA que arme un viaje, revisa las paradas y establece la ruta. Cuando esté
+              Planifica un viaje, revisa las paradas y establece la ruta. Cuando esté
               establecida aparecerá aquí para pagar.
             </p>
             <Link href="/">
               <Button size="sm" variant="outline" className="mt-3 gap-2 rounded-xl">
-                <QrCode className="h-4 w-4" /> Planear con la IA
+                <QrCode className="h-4 w-4" /> Planear mi viaje
               </Button>
             </Link>
           </section>
@@ -411,7 +424,7 @@ export default function Payments() {
                   className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/30 bg-secondary/15 p-3"
                 >
                   <div className="min-w-0">
-                    <p className="truncate font-mono text-[10px] text-muted-foreground">
+                    <p className="break-all font-mono text-[10px] text-muted-foreground">
                       {intent.reference}
                     </p>
                     <p className="text-sm font-bold">{money(intent.amount, intent.currency)}</p>
@@ -453,7 +466,7 @@ export default function Payments() {
           <ul className="mt-2 list-disc space-y-1 pl-5">
             <li>No guardamos números de tarjeta completos, CVV, cuentas bancarias ni el contenido de un QR.</li>
             <li>El monto y la referencia se calculan en el servidor a partir de tu viaje.</li>
-            <li>El pago se confirma solo con el webhook firmado de la pasarela o una simulación sandbox explícita.</li>
+            <li>El webhook firmado o el retorno del checkout inician la verificación. Solo el servidor puede confirmar el resultado al consultarlo con Wompi.</li>
             <li>No compartas datos bancarios por chat, correo ni redes sociales.</li>
           </ul>
         </section>

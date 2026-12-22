@@ -74,8 +74,8 @@ export default function MobileDock() {
           location === tab.href ||
           location === "/profile" ||
           location.startsWith("/u/") ||
-          location === "/dashboard" ||
-          location === "/settings"
+          ["/dashboard", "/admin", "/settings", "/products", "/provider-dashboard", "/taxi-dashboard"].includes(location) ||
+          location.startsWith("/taxi/")
         );
       }
       return location === tab.href || location.startsWith(`${tab.href}/`);

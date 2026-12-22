@@ -1,4 +1,6 @@
 import { createRoot } from "react-dom/client";
+import { preload } from "react-dom";
+import { guideHeroSources } from "@shared/guide-visuals";
 import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import "./styles/fonts.css";
@@ -18,6 +20,18 @@ window.fetch = createNativeApiFetch(originalFetch, apiBase, getAuthToken);
 // Capacitor suele cargar la app en http://localhost/index.html en lugar de http://localhost/
 if (window.location.pathname === "/index.html") {
   window.history.replaceState(null, "", "/");
+}
+
+// En la portada, iniciar la foto mientras se descarga el módulo de la ruta.
+if (window.location.pathname === "/") {
+  const hero = guideHeroSources("/images/colombia/cocora-hero.webp");
+  preload(hero.avif, {
+    as: "image",
+    type: "image/avif",
+    imageSrcSet: hero.avifSrcSet,
+    imageSizes: "100vw",
+    fetchPriority: "high",
+  });
 }
 
 createRoot(document.getElementById("root")!).render(

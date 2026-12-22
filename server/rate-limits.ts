@@ -171,6 +171,15 @@ export const paymentLimiter = rateLimit({
   handler: jsonHandler("Demasiados intentos de pago. Espera unos minutos."),
 });
 
+/** Los reintentos de la pasarela comparten IP, pero no la cuota de los compradores. */
+export const paymentWebhookLimiter = rateLimit({
+  ...common(),
+  windowMs: 60 * 1000,
+  max: 300,
+  keyGenerator: (req) => "payment-webhook:" + ip(req),
+  handler: jsonHandler("Demasiadas notificaciones de pago."),
+});
+
 export const bookingRequestLimiter = rateLimit({
   ...common(),
   windowMs: 60 * 60 * 1000,

@@ -1,5 +1,5 @@
 import { apiBase } from "@/lib/queryClient";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
@@ -80,12 +80,6 @@ export default function TaxiEarnings() {
     },
     onError: (err: Error) => setFormError(err.message),
   });
-
-  // Redirect AFTER all hooks
-  useEffect(() => {
-    if (!user) setLocation("/login");
-    else if (user.role !== "taxi") setLocation("/dashboard");
-  }, [user, setLocation]);
 
   if (!user || user.role !== "taxi") return null;
 
