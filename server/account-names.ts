@@ -1,3 +1,4 @@
+import { isPublicHandle } from "../shared/public-handles.js";
 import { randomBytes } from "node:crypto";
 
 const REGISTRATION_USERNAME = /^[a-zA-Z0-9_.-]{3,40}$/;
@@ -22,4 +23,21 @@ export async function availableGoogleUsername(
     if (!(await isTaken(candidate))) return candidate;
   }
   return null;
+}
+
+// Solo para presentación. No utilizar este dato para resolver propietarios.
+export function catalogLogin(value: unknown): string {
+  return typeof value === "string" && REGISTRATION_USERNAME.test(value) ? value : "";
+}
+
+export function publicProvider(login: string, name: unknown, handle: unknown, enabled: boolean) {
+  const fallback = "Proveedor de ViaNova";
+  const display = publicDisplayName(name, fallback);
+  const clean = display.normalize("NFKC").toLowerCase();
+  const privateName = clean.includes("@") || (enabled && login && clean.includes(login.normalize("NFKC").toLowerCase()));
+  return {
+    legacy: enabled ? "" : catalogLogin(login),
+    handle: enabled && isPublicHandle(handle) ? handle : null,
+    name: privateName ? fallback : display,
+  };
 }

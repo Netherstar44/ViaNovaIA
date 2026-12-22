@@ -15,6 +15,7 @@ const root = resolve("dist/public");
 await access(resolve(root, "index.html"));
 const product = {
   id: "fixture", name: "Producto de prueba", role_category: "recreation", price: 30000,
+  provider_handle: "vn_" + "ab".repeat(16),
   currency: "COP", provider_name: "Proveedor de prueba", stock: 4, media: [],
 };
 const app = express();
@@ -74,6 +75,8 @@ async function measure(browser, base, width, theme) {
     const modal = page.locator(".glass-scrim--deep").last();
     const badge = modal.getByText("3 cupos libres", { exact: true });
     await badge.waitFor();
+    const provider = modal.getByRole("link", { name: product.provider_name });
+    assert.equal(await provider.getAttribute("href"), "/u/@" + product.provider_handle);
     await page.bringToFront();
     await page.evaluate(() => document.fonts.ready);
     assert.ok(await page.locator("html").evaluate((el, name) => el.classList.contains(name), theme));

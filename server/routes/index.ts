@@ -78,7 +78,7 @@ import {
   type AuthUser,
 } from "../security.js";
 import { verifyGoogleIdToken, assertVerifiedGoogleProfile } from "../google-auth.js";
-import { availableGoogleUsername, publicDisplayName, registrationUsername } from "../account-names.js";
+import { availableGoogleUsername, publicDisplayName, publicProvider, registrationUsername } from "../account-names.js";
 import { validateUpload } from "../upload-validation.js";
 import { logSecurityEvent } from "../observability.js";
 import {
@@ -1207,10 +1207,15 @@ export async function registerRoutes(app: Express): Promise<Express> {
       if (![...PROVIDER_ROLES, "transport"].includes(category as any)) {
         return res.status(400).json({ message: "Categoría inválida" });
       }
-      const list = await attachCatalogMedia(await storage.listServicesByCategory(category), "service");
-      const services = await Promise.all(list.map(async service => ({ ...service,
-        responsibleVerified: await identities.public(service.providerUsername).then(identity => identity.verified).catch(() => false),
-      })));
+      const withHandle = process.env.PUBLIC_PROFILE_HANDLES_ENABLED === "true";
+      const list = await attachCatalogMedia(await storage.listServicesByCategory(category, withHandle), "service");
+      const services = await Promise.all(list.map(async service => {
+        const provider = publicProvider(service.providerUsername, null, service.providerHandle, withHandle);
+        return {
+          ...service, providerUsername: provider.legacy, providerHandle: provider.handle,
+          responsibleVerified: await identities.public(service.providerUsername).then(identity => identity.verified).catch(() => false),
+        };
+      }));
       res.json({ services });
     } catch (err) {
       next(err);
@@ -2402,8 +2407,10 @@ ${analyticsContext}`;
       const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 50) : 12;
       const offset = Number.isFinite(parsedOffset) ? Math.min(Math.max(parsedOffset, 0), 100_000) : 0;
 
+      const withHandle = process.env.PUBLIC_PROFILE_HANDLES_ENABLED === "true";
+      const providerHandle = withHandle ? drizzleSql`CASE WHEN u.deleted_at IS NULL THEN u.public_handle END` : drizzleSql`NULL`;
       const rows = await db.execute(drizzleSql`
-        SELECT p.id, p.provider_username, p.role_category, p.name, p.description,
+        SELECT ${providerHandle} AS provider_handle, p.id, p.provider_username, p.role_category, p.name, p.description,
                p.price, p.currency, p.stock, p.cover_image, p.is_active,
                p.created_at, p.updated_at,
                u.avatar_url, u.name AS provider_name
@@ -2415,11 +2422,14 @@ ${analyticsContext}`;
         LIMIT ${limit} OFFSET ${offset}
       `);
       const rawProducts = (rows as any).rows ?? (rows as any) ?? [];
-      const products = await attachCatalogMedia(rawProducts.map((product: any) => ({
-        ...product,
-        created_at: databaseTimestampToIso(product.created_at),
-        updated_at: databaseTimestampToIso(product.updated_at),
-      })), "product");
+      const products = await attachCatalogMedia(rawProducts.map((product: any) => {
+        const provider = publicProvider(product.provider_username, product.provider_name, product.provider_handle, withHandle);
+        return {
+          ...product, provider_username: provider.legacy, provider_handle: provider.handle, provider_name: provider.name,
+          created_at: databaseTimestampToIso(product.created_at),
+          updated_at: databaseTimestampToIso(product.updated_at),
+        };
+      }), "product");
 
       const countRow = await db.execute(drizzleSql`
         SELECT COUNT(*) as total FROM products

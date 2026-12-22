@@ -5,7 +5,8 @@ import { motion } from "framer-motion";
 import { Loader2, ShoppingCart, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MediaGallery } from "@/components/media/MediaGallery";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
+import { publicProfilePath } from "@shared/public-handles";
 import { Calendar } from "@/components/ui/calendar";
 import { es } from "date-fns/locale";
 import { format } from "date-fns";
@@ -27,6 +28,7 @@ export interface Product {
   role_category: string;
   provider_name: string;
   provider_username: string;
+  provider_handle?: string | null;
   avatar_url: string | null;
   media?: CatalogMedia[];
 }
@@ -37,6 +39,7 @@ export default function ProductModal({ product, onClose }: { product: Product; o
   const [mediaError, setMediaError] = useState(false);
   const { user } = useAuth();
   const [, setLocation] = useLocation();
+  const providerPath = publicProfilePath(product.provider_handle);
   const [checkingOut, setCheckingOut] = useState(false);
   const { toast } = useToast();
   
@@ -218,12 +221,15 @@ export default function ProductModal({ product, onClose }: { product: Product; o
                   <img src={product.avatar_url} alt="" className="w-full h-full object-cover" />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center bg-accent text-accent-foreground font-bold">
-                    {product.provider_name.charAt(0)}
+                    {(product.provider_name || "Proveedor").charAt(0)}
                   </div>
                 )}
               </div>
               <div>
-                <p className="text-sm font-medium text-foreground">{product.provider_name}</p>
+                <p className="text-sm font-medium text-foreground">
+                  {providerPath ? <Link href={providerPath} className="underline">{product.provider_name || "Proveedor"}</Link>
+                    : product.provider_name || "Proveedor"}
+                </p>
                 <p className="text-xs text-muted-foreground flex items-center gap-1">
                   <Star className="h-3 w-3 text-primary fill-primary" />
                   Proveedor verificado
