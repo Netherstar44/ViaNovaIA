@@ -8,6 +8,8 @@
 
 ---
 
+> **Actualización del 22 de diciembre de 2026.** Este documento describe el punto de partida histórico. Consultar [la revisión P0–P6](releases/2026-12-21-cierre-qa/README.md) antes de ejecutar pasos de publicación, limpieza o pagos. La rama candidata es `chore/cierre-qa-vianova`.
+
 ## 1. Resumen ejecutivo
 
 El merge con el push del compañero quedó limpio. No hay marcadores de conflicto. Antes de crear este documento la rama no tenía cambios sin commit; ahora solo queda este archivo nuevo sin commitear.

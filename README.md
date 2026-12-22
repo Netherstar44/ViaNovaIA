@@ -91,6 +91,7 @@ El repositorio contiene una SPA React, una API Express ejecutable en Node.js o C
 | Descubrimiento | Operativo | Landing con categorías, búsqueda, filtros, mapa, comentarios, visor VR/360/3D y recomendaciones. |
 | Asistente IA | Operativo | Chat contextual con Groq, memoria persistente por usuario, catálogo real de servicios/productos y copiloto de negocio. |
 | Marketplace | Operativo con límites | Productos por rol proveedor, stock, imágenes, multimedia, órdenes, checkout Stripe opcional y reservas con bloqueo temporal. |
+| Pagos de rutas | QA local | Checkout Wompi firmado y conciliación con pruebas sintéticas. Comercio en revisión. Sin activación comercial. |
 | Taxi | Operativo con límites | Solicitud, tarifa estimada, aceptación, seguimiento de estados, historial, ganancias y retiros. No hay pasarela de pago real. |
 | ViaSocial | Operativo | Publicaciones con imagen/video, likes, comentarios, follow, bloqueo, reportes y mensajes privados. |
 | Paneles | Operativo | Analíticas para viajero, proveedor y administrador; gestión de productos, servicios, pedidos y cuentas. |
@@ -115,11 +116,12 @@ Corte: **7 de noviembre de 2026**. Escala usada: **Operativo** = flujo principal
 
 | Dimensión | Estado | Detalle |
 |---|---|---|
-| Web / PWA | Operativo | SPA React desplegada en Vercel, espejo en Cloudflare Workers, instalable, push y shell offline. |
+| Web / PWA | Operativo | SPA React en Vercel y Cloudflare Pages, instalable, push y shell offline. El Worker histórico se verifica por separado. |
 | API | Operativo | Express ejecutado en Node, Vercel (`api/index`) y Cloudflare Worker. Misma lógica de dominio y seguridad. |
 | Autenticación | Operativo | Registro local, login con Google web/móvil, verificación de correo, 2FA y recuperación. Callback local documentado en `http://localhost:5000/api/auth/google`. |
 | Marketplace | Operativo con límites | CRUD de productos, stock atómico, órdenes y multimedia. Stripe es opcional; sin claves configuradas no hay cobro real. |
 | Reservas | Operativo con límites | Slots, bloqueo temporal de 5 minutos y solicitud al proveedor. La confirmación PSE es simulada. |
+| Pagos de rutas | QA local | Checkout Wompi firmado y conciliación con pruebas sintéticas. Comercio en revisión. Sin activación comercial. |
 | Taxi | Operativo con límites | Ciclo completo de viaje, disponibilidad, ganancias y retiros. No hay integración con pagos ni centrales de despacho reales. |
 | Social | Operativo | Feed, likes, comentarios, follow, bloqueos, reportes y mensajería privada. |
 | Asistente IA | Operativo con dependencia externa | Groq aporta el modelo. El servidor dispone de respuestas locales de respaldo. |
@@ -128,7 +130,7 @@ Corte: **7 de noviembre de 2026**. Escala usada: **Operativo** = flujo principal
 | Offline | Parcial | El service worker cachea el shell y assets; las APIs y las escrituras siguen requiriendo red. |
 | Android | Prototipo | APK debug compilado y publicado como asset de GitHub Releases. Sin firma de producción ni publicación en Play Store. |
 | Expo | Prototipo separado | App de validación en `mobile/`; no se empaqueta con Capacitor. |
-| Calidad | Cobertura inicial | `tsc` sin errores y 124 pruebas automatizadas. No hay suite E2E continua ni pruebas de carga. |
+| Calidad | Cobertura inicial | `tsc` sin errores y 163 pruebas automatizadas de aplicación, más las pruebas de despliegue e integración. No hay suite E2E continua ni pruebas de carga. |
 | Operación | MVP | Logs de plataforma, healthcheck y rate limiting. Sin APM, alertas ni SLA dedicado. |
 
 **Lectura correcta:** esto es un MVP avanzado, no un producto transaccional cerrado. Antes de operar con dinero real o tráfico alto hay que resolver pagos, offline de escrituras, observabilidad y autoridad de dominio.
@@ -705,6 +707,9 @@ Solo se listan nombres; los valores deben configurarse en el gestor de secretos 
 | `SMTP_FROM` | Remitente. |
 | `STRIPE_SECRET_KEY` | Checkout/webhook (opcional). |
 | `STRIPE_WEBHOOK_SECRET` | Firma del webhook (opcional). |
+| `PAYMENT_SANDBOX_MODE`, `WOMPI_ENABLE_LIVE` | Mantener en `true` y `false`, respectivamente, durante QA. |
+| `WOMPI_PUBLIC_KEY`, `WOMPI_PRIVATE_KEY`, `WOMPI_INTEGRITY_SECRET`, `WOMPI_EVENTS_SECRET` | Configuración del servidor para el mismo sandbox. Ver [protocolo de pago](docs/releases/2026-12-21-cierre-qa/README.md). |
+| `PUBLIC_PROFILE_HANDLES_ENABLED` | Directorio y enlaces de [alias](docs/public-handles.md). Apagado hasta verificar la migración aditiva. |
 | `VITE_NATIVE_API_BASE` | API base para builds nativos. |
 | `TTS_RATE_LIMIT_PER_MINUTE` | Límite de la función TTS (opcional, por defecto 20). |
 
@@ -945,14 +950,14 @@ cd android && ./gradlew assembleDebug --console=plain
 
 ### Controles automatizados
 
-| Control | Comando | Resultado local (13 dic 2026) | Alcance |
+| Control | Comando | Resultado local (22 dic 2026) | Alcance |
 |---|---|---|---|
 | Tipos | `npm run check` | 0 errores | Archivos incluidos por tsconfig, excepto pruebas y Worker. |
-| Pruebas | `npm test` | 124/124 | Seguridad, utilidades de panorama, tiempo y configuración de despliegue. |
+| Pruebas | `npm test` | 163/163 | Seguridad, utilidades de panorama, tiempo y configuración de despliegue. |
 | Build | `npm run build` | Correcto | SPA, bundle de servidor, guías prerenderizadas y sitemap. |
 | Regresión Vercel | `tests/deploy-config.test.ts` | Correcto | Impide rewrites `/api` con extensión bajo `cleanUrls`. |
 
-La auditoría local con `npm audit --omit=dev --audit-level=high` conserva cinco avisos moderados transitivos de ExcelJS. Se fijó `unzipper` en 0.12.5 porque el rango original de ExcelJS no incluye la corrección.
+La auditoría local de producción del 22 de diciembre con `npm audit --omit=dev --audit-level=high` dio cero avisos tras actualizar `semver`. Se mantiene ExcelJS con prueba de exportación y relectura. Se fijó `unzipper` en 0.12.5 porque el rango original de ExcelJS no incluye la corrección.
 
 No hay porcentaje de cobertura de código ni suite E2E continua en CI. Las pruebas actuales cubren helpers de seguridad y la configuración de despliegue, no todos los flujos de negocio.
 
@@ -1068,6 +1073,7 @@ Usa entre 8 y 128 caracteres, con letras y números. El servidor rechaza contras
 | Documento | Ubicación | Estado |
 |---|---|---|
 | README técnico | `README.md` | Actualizado; arquitectura, diseño, estado, cobertura, API y operación. |
+| Cierre P0–P6 | [Informe](docs/releases/2026-12-21-cierre-qa/README.md) y [traspaso Android](docs/releases/2026-12-21-cierre-qa/ANDROID.md) | QA local, límites de publicación y reproducción. |
 | Releases Android | `docs/RELEASES.md` y `docs/releases/` | Versionado, build del APK, checksum y notas por versión. |
 | SEO avanzado | `docs/SEO_AVANZADO_VIANOVA.md` | Estrategia, URLs, prerender, JSON-LD, sitemap y checklist de indexación. |
 | Informe de QA y seguridad | `INFORME_QA_SEGURIDAD_VIANOVA.md` | Documento de hallazgos y contexto de auditoría. |

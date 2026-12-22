@@ -83,7 +83,7 @@ Producción: <https://via-nova-ia.vercel.app>. El proyecto de Vercel lo administ
 ### 3.7 Dependencias y despliegue
 
 - Antes de añadir un paquete: revisa tamaño, mantenimiento y alternativas nativas.
-- `npm audit --omit=dev --audit-level=high` debe pasar. Las 8 moderadas de `exceljs → archiver → glob → minimatch` están aceptadas y documentadas.
+- `npm audit --omit=dev --audit-level=high` debe pasar. El recuento histórico de ExcelJS quedó superado. Consulte la medición de cada versión en `docs/releases/`.
 - No cambies `vercel.json`, `_headers` ni el workflow de seguridad sin explicar el motivo.
 - El build de Vercel necesita devDependencies: `npm ci --include=dev`. No lo “optimices”.
 
@@ -101,7 +101,7 @@ Producción: <https://via-nova-ia.vercel.app>. El proyecto de Vercel lo administ
 ```bash
 npm ci --include=dev     # instala también devDependencies
 npm run check            # TypeScript
-npm test                 # 54 pruebas
+npm test                 # pruebas de aplicación
 npm run build            # build de producción + SEO
 npm run dev:client       # Vite en :5000 (UI solamente)
 npm run dev              # API + Vite (necesita .env y base de datos)
@@ -171,7 +171,7 @@ npm run dev              # API + Vite (necesita .env y base de datos)
 5. **360 falso**: `VRViewer` ya no dibuja una esfera de relleno. Si no hay panorama equirectangular 2:1, se dice.
 6. **Datos de ejemplo**: nombres como “Parque Nacional 60” vienen de la base de datos, no del código. No los borres sin confirmar.
 7. **Assets pesados**: `promo-video/`, `*.apk`, `*.mp4` y `_capture*/` están fuera de git. No los añadas.
-8. **`exceljs`**: 8 avisos moderados aceptados; no fuerces un downgrade que rompa la exportación XLSX.
+8. **`exceljs`**: conserva la prueba de exportación XLSX y evita degradaciones forzadas.
 
 ---
 
